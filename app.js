@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=11';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=11';
+import { createFace } from './face.js?v=12';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -19,10 +19,10 @@ const CAN_LIVE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedi
 const S = {
   mode: 'idle', W: 900, H: 1200, mirror: false, lm: null, hasMask: false, m: null,
   pose: 'hugpeace', place: 'auto', side: 'auto', size: 1, skel: false, card: true,
-  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'auto', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true,
+  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'smile', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
-S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'auto'; S.pose = 'hugpeace'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
+S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'smile'; S.pose = 'hugpeace'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
 const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor })); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
