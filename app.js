@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=9';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=9';
+import { createFace } from './face.js?v=10';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -147,10 +147,10 @@ void main(){
   // 1) colour match: pull her brightness, contrast and colour cast toward the photo around her (Reinhard-style, partial)
   vec3 u=c.rgb/c.a;
   u*=mix(1.,eG,hK);                      // exposure: her skin as bright as your skin (when your face is seen)
-  vec3 y=toY(u);
+  vec3 y=toY(u);float y0=y.x,dk=smoothstep(.0,.07,max(u.r,max(u.g,u.b))); // dk: 0 on true black (her cast shadow, the darkest cloth) → none of the lifts below
   float r=clamp(hS.x/max(cS.x,.02),.95,1.32);
-  y.x=cM.x*mix(1.,eG,hK)+(y.x-cM.x*mix(1.,eG,hK))*mix(1.,r,hK)+clamp(hM.x-cM.x,-.14,.14)*hK*mW;
-  y.yz*=mix(1.,clamp((hS.y+hS.z+.02)/(cS.y+cS.z+.02),.85,1.4),hK*.8);
+  y.x=cM.x*mix(1.,eG,hK)+(y.x-cM.x*mix(1.,eG,hK))*mix(1.,r,hK)+clamp(hM.x-cM.x,-.1,.035)*hK*mW*smoothstep(.03,.3,y0); // may be pulled down into a dark scene, but is never lifted toward a bright one (that washed her out)
+  y.yz*=mix(1.,clamp((hS.y+hS.z+.02)/(cS.y+cS.z+.02),.96,1.4),hK*.8);
   u=toR(y);
   vec3 ih=max(toR(hM),.03),ic=max(toR(cM),.03);
   vec3 gn=clamp((ih/dot(ih,vec3(.299,.587,.114)))/(ic/dot(ic,vec3(.299,.587,.114))),.8,1.22);
@@ -161,10 +161,10 @@ void main(){
   for(int k=0;k<8;k++){float an=float(k)*.7854;aN+=texture2D(tC,uv+vec2(cos(an),sin(an))*w*3.).a;}
   aN/=8.;float e=clamp(c.a*(1.-aN)*2.4,0.,1.);
   vec3 bl=texture2D(tB,uv).rgb;
-  u=mix(u,1.-(1.-u)*(1.-bl*.7),e*wK);
+  u=mix(u,1.-(1.-u)*(1.-bl*.7),e*wK*dk);
   float L2=dot(u,vec3(.299,.587,.114));
   u=mix(vec3(L2),u,cSat);                         // scene saturation (night → muted, neon/sunset → richer)
-  u=mix(u,hzC,hz*(.3+.7*(1.-L2)));                 // back-light glow veils the shadows
+  u=mix(u,hzC,hz*(.3+.7*(1.-L2))*dk);                 // back-light glow veils the shadows
   c.rgb=clamp(u,0.,1.)*c.a;}
  // 3) the camera's own noise on her too
  c.rgb+=vec3(rnd(uv*1024.)-.5,rnd(uv*1024.+7.)-.5,rnd(uv*1024.+13.)-.5)*vec3(1.,.85,1.)*gr*c.a;
@@ -353,12 +353,16 @@ XMLHttpRequest.prototype.open = function (m, u, ...r) { if (keyOf(u)) this.addEv
 // ---------------- three.js ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.setClearColor(0, 0);
+renderer.toneMapping = THREE.NeutralToneMapping; // keeps skin its own colour in bright light (the filmic curve bleached it toward white — the 'ghost' look)
+ renderer.toneMappingExposure = 1.05; renderer.setClearColor(0, 0);
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
 const hemi = new THREE.HemisphereLight(0xffffff, 0x7d7369, 1.1); scene.add(hemi);
 const key = new THREE.DirectionalLight(0xffffff, 1.7); scene.add(key, key.target);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.0006; key.shadow.normalBias = .028; key.shadow.radius = 5;
+{ const c = key.shadow.camera; c.left = -2.2; c.right = 2.2; c.top = 2.4; c.bottom = -1.8; c.near = .3; c.far = 9; c.updateProjectionMatrix(); }
 const rimL = new THREE.DirectionalLight(0xffffff, 0); scene.add(rimL, rimL.target); // back light (sunset / back-lit / neon)
 const LRIG = createRig(), DEV = device();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
@@ -368,6 +372,9 @@ const blob = (() => { const c = document.createElement('canvas'); c.width = c.he
   x.fillStyle = g; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, toneMapped: false, opacity: .55 }));
 shadow.rotation.x = -Math.PI / 2; shadow.scale.set(.72, .42, 1); shadow.position.y = .003; rig.add(shadow);
+// the ground under her catches her real shadow (direction and length follow the light); the soft blob above stays as the dark contact right under the shoes
+const catcher = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity: .4, depthWrite: false }));
+catcher.rotation.x = -Math.PI / 2; catcher.position.y = .0015; catcher.receiveShadow = true; rig.add(catcher);
 
 let model = null; const bones = {}, rest = {};
 const modelReady = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(window.PODM_MODEL || 'model/podm_f.glb').then((g) => {
@@ -377,6 +384,7 @@ const modelReady = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(
     if (o.isBone) { bones[o.name] = o; rest[o.name] = o.quaternion.clone(); }
   });
   rig.add(model); initRig(); initFace();
+  model.traverse((o) => { if (!o.isMesh) return; const n = o.material.name || ''; o.receiveShadow = true; o.castShadow = !/Eye_|Liner|Eyelashes|Mouth/.test(n); });
 });
 
 // --- bone helpers (directions in model space: +x = character's left = image right, +y up, +z toward camera)
@@ -815,7 +823,7 @@ function place(smooth) {
     const g = smooth && PL.init ? Math.min(1, Math.max(.02, (ts - (PL.upT || ts)) * 7)) : 1; PL.upT = ts; FLR.up.lerp(tgt, g).normalize();
     rig.quaternion.setFromUnitVectors(_fy, FLR.up).multiply(_qa.setFromAxisAngle(_fy, PL.yaw));
   }
-  const footV = H / 2 - PL.Y * f / PL.D; shadow.visible = footV < H * 1.01 && mode !== 'selfie';
+  const footV = H / 2 - PL.Y * f / PL.D; shadow.visible = footV < H * 1.01 && mode !== 'selfie'; catcher.visible = shadow.visible;
   const enterBlend = Math.min(1, Math.max(0, (now - enterT0 - 550) / 450)), poseBlend = Math.min(1, (now - poseT0) / 380);
   PL.blend = S.mode === 'idle' ? Math.min(1, poseBlend) : Math.min(enterBlend, poseBlend);
   // tracking lost: hold still for 1.2 s, then fade out gently (never blink)
@@ -842,17 +850,18 @@ function estimateLight(instant = false) {
 function applyLight(dt) { // eased rig → three.js lights
   LRIG.step(dt); const c = LRIG.cur;
   key.color.copy(c.keyC); key.intensity = c.key * 1.08;
-  hemi.color.copy(c.skyC); hemi.groundColor.copy(c.groundC); hemi.intensity = c.amb * .6;            // less flat fill → her face has shape
+  hemi.color.copy(c.skyC); hemi.groundColor.copy(c.groundC); hemi.intensity = c.amb * .5;            // less flat fill → her face has shape
   rimL.color.copy(c.rimC); rimL.intensity = Math.max(c.rim, .4) * 1.25; // always a little edge light, like a film kicker
-  renderer.toneMappingExposure = c.expo * .84; scene.environmentIntensity = c.env * .75;
-  shadow.material.opacity = Math.min(.7, .12 + .55 * c.hard * Math.min(1, (c.key + c.amb) / 2.2));
+  renderer.toneMappingExposure = c.expo * (S.mode === 'idle' ? 1.22 : .88); scene.environmentIntensity = c.env * .75;
+  shadow.material.opacity = Math.min(.62, .34 + .28 * c.hard);                                     // contact shadow: always there, even in soft light
+  catcher.material.opacity = Math.min(.6, (.2 + .4 * c.hard) * Math.min(1, c.key / (c.key + c.amb * .9 + .01) * 1.9)); // cast shadow: crisp in sun, faint under flat light
   // direction: side from your face shading, height from the scene (sun high at noon, low at sunset, straight on for a flash)
   const el = c.elev * Math.PI / 180, az = Math.max(-1, Math.min(1, c.side)) * 1.15;
   const p = rig.position;
   key.position.set(p.x + Math.sin(az) * Math.cos(el) * 3, p.y + 1 + Math.sin(el) * 3, p.z + Math.cos(az) * Math.cos(el) * 3); key.target.position.copy(p);
   rimL.position.set(p.x - Math.sin(az) * 1.6, p.y + 1.6, p.z - 2.6); rimL.target.position.set(p.x, p.y + 1, p.z);
   const lowK = Math.min(1, Math.max(0, (60 - c.elev) / 55)) * c.hard, lean = -Math.sin(az) * lowK;
-  shadow.position.x = lean * .22; shadow.position.z = -.1 * lowK * Math.cos(az); shadow.scale.set(.72 + .5 * Math.abs(lean) + .25 * lowK, .42 + .3 * lowK, 1);
+  shadow.position.x = lean * .22; shadow.position.z = -.1 * lowK * Math.cos(az); shadow.scale.set(.6 + .2 * Math.abs(lean) + .1 * lowK, .36 + .1 * lowK, 1);
 }
 function shadowDir() { // where to look for the thing that blocks the light, in screen uv (toward the light)
   const c = LRIG.cur, el = c.elev * Math.PI / 180, az = Math.max(-1, Math.min(1, c.side)) * 1.15, d = .06 * Math.min(S.W, S.H);
@@ -1164,7 +1173,7 @@ function draw(t) {
   renderer.render(scene, camera);
   if (rig.visible && S.mode !== 'idle' && (harmDirty || performance.now() - HARM.t > (S.mode === 'photo' ? 400 : PERF.harm[PERF.tier]))) { try { measureHarmony(renderer.domElement); } catch { HARM.ok = false; } harmDirty = false; }
   const occ = S.hasMask && S.mode !== 'idle' && !!S.lm;          // you are always the front layer
-  const blur = S.mode === 'idle' || !PL.D0 ? 0 : (Math.max(S.mode === 'photo' ? .7 : .35, Math.min(2.5, Math.max(0, (PL.D - PL.D0) / Math.max(PL.D0, .1) * 4))) + LRIG.cur.soft) * Math.max(1, Math.max(S.W, S.H) / 1400);
+  const blur = S.mode === 'idle' || !PL.D0 ? 0 : (Math.max(S.mode === 'photo' ? .3 : .2, Math.min(2.5, Math.max(0, (PL.D - PL.D0) / Math.max(PL.D0, .1) * 4))) + LRIG.cur.soft) * Math.max(1, Math.max(S.W, S.H) / 1400);
   const grain = S.mode === 'idle' ? 0 : S.mode === 'photo' && HARM.noise ? Math.max(.012, HARM.noise * 3.4) * (.85 + .15 * LRIG.cur.grain) : S.enh ? (.05 + .1 * (1 - Math.min(1, (S.lum ?? .5) / .6))) * .4 * LRIG.cur.grain : 0;
   const lk0 = S.mode === 'idle' ? null : LOOKS[S.look] || null, look = lk0 && S.mode === 'live' ? { a: [lk0.a[0], lk0.a[1], lk0.a[2], 0], b: lk0.b } : lk0, // live preview shows the same grade (without the still grain)
   hK = S.noHarm ? 0 : S.mode === 'photo' ? 1 : S.mode === 'live' ? .9 : 0;
@@ -1172,7 +1181,7 @@ function draw(t) {
   if (COMP.ok) {
     try {
       const gsrc = S.mode === 'live' && liveC ? liveC : frame;
-      octx.drawImage(COMP.draw({ frame: gsrc, person: personSrc === frame ? gsrc : personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .3, look, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() }), 0, 0);
+      octx.drawImage(COMP.draw({ frame: gsrc, person: personSrc === frame ? gsrc : personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .12, look, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze * .4, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() }), 0, 0);
       done = true;
     } catch { done = false; }
   }
