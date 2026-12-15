@@ -51,7 +51,7 @@ body.debug #hud2{display:block;opacity:1;translate:0;font-size:12px}
 .hero h1{font:600 clamp(26px,7vw,36px)/1.15 Kanit,sans-serif;margin:12px 0 4px;text-shadow:0 2px 18px rgba(0,0,0,.6)}
 .hero p{margin:0;color:var(--mut);font-size:15px;text-shadow:0 1px 10px rgba(0,0,0,.7)}
 body:not([data-mode=idle]) .hero{display:none}
-body[data-mode=idle] #out{width:100%;height:100dvh;max-width:none;object-fit:cover;object-position:50% 62%}
+@media (max-aspect-ratio:3/4){body[data-mode=idle] #out{width:100%;height:100dvh;max-width:none;object-fit:cover;object-position:50% 62%}}
 body[data-mode=idle] .stage::before{content:"";position:absolute;inset:0 0 auto 0;height:40%;background:linear-gradient(rgba(11,11,12,.97) 45%,rgba(11,11,12,.7) 70%,transparent);pointer-events:none}
 body[data-mode=idle] .dock{background:linear-gradient(transparent,rgba(8,8,9,.82) 38%)}
 .fine{margin:0;text-align:center;font-size:12.5px;color:var(--mut)}
