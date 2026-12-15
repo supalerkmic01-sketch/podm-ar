@@ -169,11 +169,11 @@ void main(){
  if(occ>.5&&shK>0.&&c.a>.01){
   // your shadow on her (you stand in front, between her and the light) + soft contact darkening where you touch
   vec2 m0=vec2(mir>.5?1.-uv.x:uv.x,uv.y),sd=vec2(mir>.5?-shD.x:shD.x,shD.y);
-  float cast=0.,ao=0.;
+  float cst=0.,ao=0.;
   for(int k=0;k<6;k++){float an=float(k)*1.0472;vec2 r=vec2(cos(an),sin(an))*mpx;
-   cast+=texture2D(tM,m0+sd+r*2.5).a;ao+=texture2D(tM,m0+r*4.).a*.6+texture2D(tM,m0+r*9.).a*.4;}
-  cast=smoothstep(.15,.75,cast/6.);ao=smoothstep(.02,.6,ao/6.);
-  c.rgb*=1.-shK*max(cast,ao*.8);}
+   cst+=texture2D(tM,m0+sd+r*2.5).a;ao+=texture2D(tM,m0+r*4.).a*.6+texture2D(tM,m0+r*9.).a*.4;}
+  cst=smoothstep(.15,.75,cst/6.);ao=smoothstep(.02,.6,ao/6.);
+  c.rgb*=1.-shK*max(cst,ao*.8);}
  c*=aC;
  vec3 col=c.rgb+bg*(1.-c.a);
  if(occ>.5){
