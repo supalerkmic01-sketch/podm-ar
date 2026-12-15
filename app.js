@@ -22,7 +22,7 @@ const S = {
   drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'auto', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
-S.mode = 'idle'; S.drag = { x: 0, y: 0 };
+S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; // every visit starts in natural colour: a filter is a choice for one photo, not a setting that sticks
 const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor })); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
@@ -254,7 +254,8 @@ function enhanceStill() { // photo: srcC → frame (+ a crisper copy for your la
 // colour/contrast transfer measured around her, light wrap from a blurred copy of the photo, the camera's noise level,
 // then (photo only) one shared look over the whole picture.
 const LOOKS = { // a: [lift blacks, roll highlights, S-curve, shared grain]  b: [split-tone, warmth, saturation, vignette]
-  auto: { a: [.016, .03, .36, .03], b: [1.15, .1, 1.07, .36] },   // the default is a film grade: deeper contrast, teal shadows / warm skin, soft vignette
+  auto: { a: [.008, .008, .06, .018], b: [.15, 0, 1, .08] },          // the default: true-to-life colour, only enough shared finish to sit you and her in one picture
+  cine: { a: [.016, .03, .36, .03], b: [1.15, .1, 1.07, .36] },    // film grade: deeper contrast, teal shadows / warm skin, soft vignette
   film: { a: [.05, .04, .3, .055], b: [1, .25, .86, .32] },
   warm: { a: [.03, .02, .18, .035], b: [.5, .75, 1.05, .25] },
   cool: { a: [.03, .02, .2, .035], b: [.35, -.6, .92, .25] },
