@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=12';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=12';
+import { createFace } from './face.js?v=13';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');

@@ -76,6 +76,30 @@ body[data-mode=idle] .bar,body[data-mode=idle] .tray{display:none}
 body:not([data-mode=idle]) #cta{display:none}
 body[data-mode=photo] #bShot,body[data-mode=live] #bSave{display:none}
 
+/* story-camera layout (live): a wheel of poses slides under a fixed shutter ring; gallery left, flip right, tools down the side */
+.bar{position:relative}
+.wheel,.wheelName,#bGal,.side{display:none}
+body[data-mode=live] .wheel{display:flex}
+body[data-mode=live] .wheelName,body[data-mode=live] #bGal{display:grid}
+body[data-mode=live] .side{display:grid}
+body[data-mode=live] #bTune{display:none}
+body[data-mode=live] .dock{background:linear-gradient(transparent,rgba(8,8,9,.5) 60%)}
+.wheel{position:absolute;left:-12px;right:-12px;top:50%;translate:0 -50%;height:84px;align-items:center;gap:16px;overflow-x:auto;padding-inline:calc(50% - 29px);scroll-snap-type:x mandatory;scrollbar-width:none;z-index:1;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%)}
+.wheel::-webkit-scrollbar{display:none}
+.wi{flex:none;width:58px;height:58px;border-radius:50%;border:0;padding:0;scroll-snap-align:center;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:27px;line-height:1;display:grid;place-items:center;cursor:pointer;opacity:.82;scale:.86;transition:scale .18s,opacity .18s}
+.wi.on{opacity:1;scale:1;background:rgba(255,255,255,.26)}
+.wheelName{position:absolute;left:0;right:0;top:-26px;justify-items:center;font:600 13.5px/1 "IBM Plex Sans Thai",sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.8);pointer-events:none;z-index:3}
+body[data-mode=live] .shutter{position:relative;z-index:2;border-width:4px;background:transparent;padding:0;box-shadow:0 0 0 1.500px rgba(0,0,0,.25),0 4px 22px rgba(0,0,0,.35)}
+body[data-mode=live] .shutter::before{background:transparent}
+body[data-mode=live] .shutter:active{scale:.94}
+body[data-mode=live] .bar>.l,body[data-mode=live] .bar>.r{position:relative;z-index:3}
+.side{position:fixed;right:10px;top:calc(var(--sat) + 74px);z-index:5;gap:16px;justify-items:center}
+.side button{background:none;border:0;padding:0;display:grid;justify-items:center;gap:3px;color:#fff;cursor:pointer;min-width:48px;min-height:48px;filter:drop-shadow(0 1px 5px rgba(0,0,0,.7))}
+.side svg{width:27px;height:27px}
+.side span{font-size:11px;font-weight:600}
+body.tray-open .wheelName{display:none}
+body[data-mode=live].tray-open .tabs button[data-tab=pose]{display:none}
+
 /* tray: one row of choices above the shutter, opened with the sparkle button */
 .tray{border-radius:22px;padding:8px 0 10px;display:none}
 body.tray-open .tray{display:block}
@@ -137,6 +161,10 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   <div class="status"><span class="pill glass" id="hud">กำลังเตรียมน้อง…</span><span class="pill glass" id="hud2" hidden></span></div>
 </div>
 
+<div class="side" id="side">
+  <button id="sMood" aria-label="สีหน้าน้อง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.500-.6 3.500-1.800M9 9.800v.2M15 9.800v.2"/></svg><span>สีหน้า</span></button>
+  <button id="sMore" aria-label="ตั้งค่าเพิ่มเติม"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>ตั้งค่า</span></button>
+</div>
 <div class="dock">
   <div class="tray glass" id="tray">
     <div class="tabs" role="tablist">
@@ -183,6 +211,9 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   </div>
 
   <div class="bar">
+    <div class="wheelName" id="wheelName" aria-live="polite"></div>
+    <div class="wheel" id="wheel" role="listbox" aria-label="ท่าของน้อง"></div>
+    <button class="ib glass big l" id="bGal" aria-label="เลือกรูปจากเครื่อง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-5-5L5 21"/></svg></button>
     <button class="btn l" id="bTune" aria-expanded="false" aria-controls="tray"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>ปรับแต่ง</span></button>
     <button class="shutter" id="bShot" hidden aria-label="ถ่ายทันที"></button>
     <button class="btn gold big" id="bSave" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึก</button>
@@ -269,7 +300,25 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   // what you need changes with the moment: live = nothing open, after the shot = filters
   let last = B.dataset.mode;
   new MutationObserver(() => { const m = B.dataset.mode; if (m === last) return; last = m; sheet(false);
-    if (m === 'photo') { setTab('look'); tray(true, true); } else { tray(false); if (m === 'live') setTab('pose'); } }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
+    if (m === 'photo') { setTab('look'); tray(true, true); } else { tray(false); if (m === 'live') setTab('mood'); } }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
+  // pose wheel: the item resting under the shutter ring is the pose; tap a neighbour or slide to change it
+  const EMO = { hugpeace: '🤗', peace: '✌️', hug: '🫂', wave: '👋', cheer: '🙌', hips: '💁', relaxed: '😌', mirror: '🪞' };
+  const NAME = { hugpeace: 'กอดคอ + ชูสองนิ้ว', peace: 'ชูสองนิ้ว', hug: 'กอดคอ + โบกมือ', wave: 'โบกมือ', cheer: 'ชูแขนฉลอง', hips: 'เท้าเอว', relaxed: 'ยืนชิล', mirror: 'ทำท่าตามฉัน' };
+  const wheel = $('wheel'), wname = $('wheelName'), poses = [...document.querySelectorAll('input[name=pose]')];
+  for (const r of poses) { const b = document.createElement('button'); b.className = 'wi'; b.type = 'button'; b.dataset.v = r.value; b.setAttribute('role', 'option'); b.title = NAME[r.value] || r.value; b.setAttribute('aria-label', b.title); b.textContent = EMO[r.value] || '•';
+    b.addEventListener('click', () => { pick(b.dataset.v); b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); wheel.appendChild(b); }
+  const mark = (v) => { for (const b of wheel.children) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) wname.textContent = b.title; } };
+  const pick = (v) => { const r = poses.find((x) => x.value === v); mark(v); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} } };
+  const nearest = () => { const c = wheel.scrollLeft + wheel.clientWidth / 2; let best = null, bd = 1e9; for (const b of wheel.children) { const d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - c); if (d < bd) { bd = d; best = b; } } return best; };
+  let wt = 0; wheel.addEventListener('scroll', () => { const b = nearest(); if (b) mark(b.dataset.v); clearTimeout(wt); wt = setTimeout(() => { const n = nearest(); if (n) pick(n.dataset.v); }, 90); }, { passive: true });
+  $('bShot').addEventListener('pointerdown', () => { clearTimeout(wt); const n = nearest(); if (n && B.dataset.mode === 'live') pick(n.dataset.v); }, true); // the photo always gets the pose that is under the ring right now
+  const syncWheel = () => { const r = poses.find((x) => x.checked) || poses[0], b = [...wheel.children].find((x) => x.dataset.v === r.value); if (!b) return; mark(r.value); wheel.scrollLeft = b.offsetLeft + b.offsetWidth / 2 - wheel.clientWidth / 2; };
+  for (const r of poses) r.addEventListener('change', () => { if (r.checked && B.dataset.mode !== 'live') mark(r.value); });
+  $('bGal').addEventListener('click', () => $('bPick').click());
+  $('sMood').addEventListener('click', () => { const open = B.classList.contains('tray-open'); if (open) tray(false); else { setTab('mood'); tray(true); } });
+  $('sMore').addEventListener('click', () => sheet(true));
+  { let lastTap = 0; $('out').addEventListener('pointerup', (e) => { if (B.dataset.mode !== 'live') return; const t = e.timeStamp; if (t - lastTap < 320) { lastTap = 0; $('bFlip').click(); } else lastTap = t; }); } // double-tap the picture: flip the camera
+  new MutationObserver(() => { if (B.dataset.mode === 'live') requestAnimationFrame(syncWheel); }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
   // status pill: appears when it has something new to say, then gets out of the way
   const hud = $('hud'); let ht = 0;
   const show = () => { hud.classList.add('show'); clearTimeout(ht); if (!/กำลัง|…|โหลด/.test(hud.textContent) || /เสร็จ/.test(hud.textContent)) ht = setTimeout(() => hud.classList.remove('show'), 3200); };
@@ -280,6 +329,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>
