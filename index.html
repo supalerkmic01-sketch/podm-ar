@@ -2,155 +2,160 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
 <title>PODM ถ่ายรูปกับน้องหลังวิ่ง</title>
 <link rel="icon" href="data:,">
-<meta name="claude:search" content="AR photo booth demo for a running app: after a run, the camera detects the runner's body points and a 3D chibi character steps in to pose for the photo. Take or pick a photo, choose the character's pose (wave, cheer, hands on hips, copy me) and placement (beside you or peeking behind your shoulder), then save it with a run-stats card. Similar to a Snapchat-style AR lens or a finish-line photo booth.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: sporty, celebratory, product-grade — the after-run moment in the PODM app
-   IDEA: a finish-line photo booth: the camera viewfinder is the page
-   PICTURE: the live stage — photo + detected body + the PODM girl posing beside you
-   COLOUR and TYPE: PODM black + gold trim + white sneaker; Kanit for numbers/titles, IBM Plex Sans Thai for text
-   LAYOUT: viewfinder first (left / top), controls beside it, how-it-works and hand-off notes below */
-:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#0e0e0f);--ink:light-dark(#151413,#f3f1ec);--mut:light-dark(#5f5b54,#a8a49c);--line:light-dark(#e6e1d6,#2a2826);--chip:light-dark(#f1ede4,#1b1a19);--gold:#c9a24a;--goldink:light-dark(#86661c,#e0c27c);--stage:#121212}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,.num{font-family:Kanit,"IBM Plex Sans Thai",sans-serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0}
-.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
-button,input,select{font:inherit;color:inherit}
+/* Camera-first: the viewfinder is the whole screen. Only what you need right now is visible;
+   everything else sits one tap away (tray above the shutter, then the "more" sheet). */
+:root{color-scheme:dark;--gold:#c9a24a;--ink:#f4f2ed;--mut:#b5b1a8;--glass:rgba(22,22,23,.58);--edge:rgba(255,255,255,.14);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#0b0b0c;color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
+[hidden]{display:none!important}
+.glass{background:var(--glass);border:1px solid var(--edge);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
 
-<style>
-#gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px}
-#gate[hidden]{display:none}
-#gate form{display:grid;gap:12px;width:min(340px,100%);text-align:center}
-#gate input{font-size:18px;min-height:48px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--chip);color:var(--ink);text-align:center}
-#gate .err{color:#c0392b;font-size:14px;min-height:20px}
-</style>
-<div id="gate"><form id="gateForm" autocomplete="off">
-  <span class="mark" style="justify-self:center">POD<b>M</b></span>
-  <h2 style="font-size:24px">ใส่รหัสเพื่อเข้าเดโม</h2>
-  <input id="gatePw" type="password" inputmode="text" placeholder="รหัสผ่าน" aria-label="รหัสผ่าน" autofocus>
-  <button class="btn gold" type="submit" style="justify-content:center">เข้าใช้งาน</button>
-  <p class="err" id="gateErr"></p>
-</form></div>
-<script>{
-  const H="d66252e1af216294bc0e4f58a4ca7f97dcfd7534ee89cd60d37c3823aa7e575c", g=document.getElementById('gate');
-  g.hidden=true;
-  document.getElementById('gateForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const v=document.getElementById('gatePw').value.trim();
-    let hex='';
-    try { const b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); hex=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); } catch (err) {}
-    if (hex===H) { g.hidden=true; try { localStorage.setItem('podm-gate',H); } catch (err) {} }
-    else document.getElementById('gateErr').textContent='รหัสไม่ถูกต้อง';
-  });
-}</script>
-
-<style>
-.top{padding-bottom:8px}.top .wrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.mark{font:700 20px/1 Kanit,sans-serif;letter-spacing:.02em;background:#151413;color:#fff;padding:9px 12px;border-radius:10px;border:1.5px solid var(--gold)}
-.mark b{color:var(--gold)}
-.top h1{font-size:clamp(26px,4vw,40px)}
-.top p{margin:4px 0 0;color:var(--mut)}
-</style>
-<header class="band top"><div class="wrap">
-  <span class="mark">POD<b>M</b></span>
-  <div><h1>ถ่ายรูปกับน้อง หลังวิ่งจบ</h1>
-  <p>เดโมระบบ AR: เปิดกล้องเซลฟี่ ระบบจับจุดร่างกายคุณ แล้วน้องจะขยับเข้ามากอดคอ ชูสองนิ้วถ่ายรูปด้วย</p></div>
-</div></header>
-
-<style>
-.app .wrap{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);align-items:start}
-@media(max-width:860px){.app .wrap{grid-template-columns:minmax(0,1fr)}}
-.stage{position:relative;background:var(--stage);border-radius:22px;overflow:hidden;display:grid;place-items:center;min-height:360px;box-shadow:0 1px 0 var(--line),0 18px 40px -24px rgba(0,0,0,.5)}
-#out{display:block;max-width:100%;max-height:74vh;width:auto;height:auto;touch-action:auto}
+.stage{position:fixed;inset:0;display:grid;place-items:center;background:#0b0b0c}
+#out{display:block;max-width:100%;max-height:100dvh;width:auto;height:auto;touch-action:auto}
 .stage.edit #out{touch-action:none;cursor:grab}
-.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
-.pill{background:rgba(18,18,18,.78);color:#fff;font-size:13px;padding:6px 11px;border-radius:99px;backdrop-filter:blur(6px)}
-.pill.ok{border:1px solid var(--gold)}
-.cta{position:absolute;left:0;right:0;bottom:0;padding:18px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;background:linear-gradient(transparent,rgba(10,10,10,.72))}
-.btn{min-height:46px;padding:10px 18px;border-radius:14px;border:1.5px solid var(--line);background:var(--chip);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+body[data-mode=photo] .stage{padding:calc(var(--sat) + 62px) 0 calc(var(--sab) + 176px)}
+body[data-mode=photo] #out{max-height:calc(100dvh - var(--sat) - var(--sab) - 238px);border-radius:18px}
+
+/* top: close · status · flip */
+.topbar{position:fixed;top:0;left:0;right:0;z-index:5;display:grid;align-items:start;gap:8px;padding:calc(var(--sat) + 10px) 12px 0;pointer-events:none}
+.topbar>*{pointer-events:auto}
+#bNew{grid-column:1}.status{grid-column:2}
+.ib.big{width:54px;height:54px}.ib.big svg{width:24px;height:24px}
+body[data-mode=idle] .topbar{top:auto;bottom:calc(var(--sab) + 186px)}
+.ib{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;cursor:pointer;padding:0}
+.ib svg{width:22px;height:22px}
+#bNew .rt{display:none;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+body[data-mode=photo] #bNew{width:auto;border-radius:99px;padding:0 16px 0 10px}body[data-mode=photo] #bNew .rt{display:inline-flex}body[data-mode=photo] #bNew>svg{display:none}
+.topbar{grid-template-columns:auto 1fr auto}.topbar::after{content:"";width:46px}
+.status{justify-self:center;display:grid;gap:6px;justify-items:center;pointer-events:none}
+.pill{font-size:13.5px;padding:7px 13px;border-radius:99px;max-width:min(78vw,420px);text-align:center;opacity:0;translate:0 -6px;transition:opacity .35s,translate .35s}
+.pill.show{opacity:1;translate:0}
+#hud2{display:none}
+body.debug #hud2{display:block;opacity:1;translate:0;font-size:12px}
+
+/* idle hero */
+.hero{position:fixed;left:0;right:0;top:calc(var(--sat) + 18px);z-index:4;text-align:center;padding:0 20px;pointer-events:none}
+.mark{display:inline-block;font:700 18px/1 Kanit,sans-serif;letter-spacing:.04em;background:#151413;color:#fff;padding:8px 11px;border-radius:10px;border:1.5px solid var(--gold)}
+.mark b{color:var(--gold)}
+.hero h1{font:600 clamp(26px,7vw,36px)/1.15 Kanit,sans-serif;margin:12px 0 4px;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+.hero p{margin:0;color:var(--mut);font-size:15px;text-shadow:0 1px 10px rgba(0,0,0,.7)}
+body:not([data-mode=idle]) .hero{display:none}
+body[data-mode=idle] #out{width:100%;height:100dvh;max-width:none;object-fit:cover;object-position:50% 62%}
+body[data-mode=idle] .stage::before{content:"";position:absolute;inset:0 0 auto 0;height:40%;background:linear-gradient(rgba(11,11,12,.97) 45%,rgba(11,11,12,.7) 70%,transparent);pointer-events:none}
+body[data-mode=idle] .dock{background:linear-gradient(transparent,rgba(8,8,9,.82) 38%)}
+.fine{margin:0;text-align:center;font-size:12.5px;color:var(--mut)}
+
+/* bottom dock */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:0 12px calc(var(--sab) + 14px);display:grid;gap:10px;background:linear-gradient(transparent,rgba(8,8,9,.55) 55%);pointer-events:none}
+.dock>*{pointer-events:auto}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;min-height:84px}
+.bar>.l{justify-self:start}.bar>.r{justify-self:end;display:flex;gap:10px}
+.shutter{width:78px;height:78px;border-radius:50%;border:5px solid #fff;background:transparent;padding:5px;cursor:pointer;box-shadow:0 4px 22px rgba(0,0,0,.45)}
+.shutter::before{content:"";display:block;width:100%;height:100%;border-radius:50%;background:var(--gold);transition:scale .12s}
+.shutter:active::before{scale:.86}
+.btn{min-height:50px;padding:10px 20px;border-radius:99px;border:1px solid var(--edge);background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn{white-space:nowrap}
 .btn svg{width:20px;height:20px;flex:none}
 .btn.gold{background:var(--gold);border-color:var(--gold);color:#151413}
-.btn.dark{background:#151413;border-color:#151413;color:#fff}
-.cta .btn{border-color:transparent}
-.btn[hidden],.cta[hidden]{display:none}
-.shutter{position:absolute;bottom:18px;left:50%;translate:-50% 0;width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--gold);cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.4)}
-.shutter span{position:absolute;inset:0;display:grid;place-items:center;font:600 13px Kanit,sans-serif;color:#151413}
-.flip{position:absolute;bottom:30px;right:18px}
-.native{position:absolute;bottom:26px;left:14px;min-height:46px;padding:6px 12px;font-size:14px}
-.count{position:absolute;inset:0;display:grid;place-items:center;font:700 clamp(90px,18vw,180px)/1 Kanit,sans-serif;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.5);pointer-events:none}
-.count[hidden]{display:none}
-.under{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.note{font-size:13px;color:var(--mut);margin:10px 2px 0}
-</style>
-<main class="band app"><div class="wrap">
-  <section aria-label="กล้อง">
-    <div class="stage" id="stage">
-      <canvas id="out" width="900" height="1200" aria-label="ภาพตัวอย่างพร้อมตัวละคร"></canvas>
-      <div class="hud"><span class="pill" id="hud">กำลังเตรียมน้อง…</span><span class="pill ok" id="hud2" hidden></span></div>
-      <div class="cta" id="cta">
-        <button class="btn gold" id="bLive" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>เปิดกล้องสด</button>
-        <button class="btn gold" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>ถ่ายรูป</button>
-        <button class="btn" id="bPick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>เลือกรูปจากเครื่อง</button>
-      </div>
-      <button class="shutter" id="bShot" hidden aria-label="ถ่ายทันที"><span>ถ่าย</span></button>
-      <button class="btn dark flip" id="bFlip" hidden>สลับกล้อง</button>
-      <button class="btn dark native" id="bNative" hidden aria-label="ถ่ายด้วยกล้องของเครื่อง ภาพชัดที่สุด"><span style="display:grid;line-height:1.15;text-align:left"><span>กล้องเครื่อง</span><small style="font-weight:500;opacity:.8">ชัดสุด</small></span></button>
-      <div class="count" id="count" hidden>3</div>
-    </div>
-    <div class="under">
-      <button class="btn gold" id="bSave" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึกรูป</button>
-      <button class="btn" id="bShare" hidden>แชร์</button>
-      <button class="btn" id="bNew" hidden>ถ่ายใหม่ / เลือกรูปอื่น</button>
-      <button class="btn" id="bReset" hidden>จัดตำแหน่งน้องอัตโนมัติ</button>
-    </div>
-    <p class="note" id="note">รูปไม่ถูกส่งไปไหน ประมวลผลในเครื่องทั้งหมด · กล้องสด: แตะจอเพื่อโฟกัส (Android) · ปุ่ม “กล้องเครื่อง” ได้ภาพชัดสุด แต่ไม่เห็นน้องตอนถ่าย · โหมดรูป: ลากที่รูปเพื่อขยับน้องได้</p>
-    <input type="file" id="fCam" accept="image/*" capture="user" hidden>
-    <input type="file" id="fPick" accept="image/*" hidden>
-    <video id="vid" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
-  </section>
+.btn.big{min-height:58px;font-size:18px;padding:12px 28px}
+#cta{display:grid;gap:10px;justify-items:stretch;max-width:420px;margin:0 auto;width:100%;padding-bottom:6px}
+#bLive:not([hidden])~#bCam{display:none}
+.textbtn{background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ink);opacity:.9;min-height:44px}
+body[data-mode=idle] .bar,body[data-mode=idle] .tray{display:none}
+body:not([data-mode=idle]) #cta{display:none}
+body[data-mode=photo] #bShot,body[data-mode=live] #bSave{display:none}
 
-<style>
-.ctl{display:grid;gap:18px}
-fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}
-legend{font:600 15px Kanit,sans-serif;margin-bottom:8px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips label{position:relative}
+/* tray: one row of choices above the shutter, opened with the sparkle button */
+.tray{border-radius:22px;padding:8px 0 10px;display:none}
+body.tray-open .tray{display:block}
+body.tray-mini .tabs{display:none}
+body[data-mode=live] .tabs button[data-tab=look]{display:none}body.tray-mini .tray{padding-top:10px}
+body[data-mode=photo] #bSave{padding-inline:26px}
+body[data-mode=photo] #bTune span{display:none}body[data-mode=photo] #bTune{width:50px;padding:0}
+.tabs{display:flex;gap:4px;padding:0 10px 6px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
+.tabs button{flex:none;background:none;border:0;padding:8px 14px;min-height:44px;border-radius:99px;font-weight:600;color:var(--mut);cursor:pointer}
+.tabs button[aria-selected=true]{color:#151413;background:#fff}
+.panel{display:none}.panel.on{display:block}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 12px;scrollbar-width:none;scroll-snap-type:x proximity}
+.chips label{position:relative;flex:none;scroll-snap-align:start}
 .chips input{position:absolute;opacity:0;inset:0;cursor:pointer}
-.chips span{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:12px;background:var(--chip);border:1.5px solid var(--line);font-weight:500;cursor:pointer}
-.chips input:checked+span{background:#151413;color:#fff;border-color:var(--gold)}
+.chips span{display:inline-flex;align-items:center;min-height:44px;padding:8px 15px;border-radius:99px;background:rgba(255,255,255,.09);border:1.5px solid transparent;font-weight:500;white-space:nowrap;cursor:pointer}
+.chips input:checked+span{background:rgba(201,162,74,.22);border-color:var(--gold);color:#fff}
 .chips input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
-.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-input[type=range]{flex:1;min-width:160px;accent-color:var(--gold);height:44px}
-.sw{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
-.sw input{width:22px;height:22px;accent-color:var(--gold)}
-.run{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#bTune[aria-expanded=true]{background:#fff;color:#151413;border-color:#fff}
+
+/* "more" sheet */
+.scrim{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;max-height:82dvh;overflow:auto;border-radius:26px 26px 0 0;padding:10px 18px calc(var(--sab) + 22px);translate:0 105%;transition:translate .3s cubic-bezier(.2,.8,.2,1);background:rgba(24,24,25,.9)}
+body.sheet-open .scrim{opacity:1;pointer-events:auto}
+body.sheet-open .sheet{translate:0}
+.grab{width:42px;height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin:4px auto 12px}
+.sheet h2{font:600 20px Kanit,sans-serif;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
+.sheet h3{font:600 14px "IBM Plex Sans Thai",sans-serif;color:var(--mut);margin:18px 0 8px}
+.sheet .chips{flex-wrap:wrap;overflow:visible;padding:0}
+.sw{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.07)}
+.sw small{display:block;color:var(--mut);font-size:12.5px;line-height:1.3}
+.sw input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;cursor:pointer;transition:background .2s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .2s}
+.sw input:checked{background:var(--gold)}.sw input:checked::after{translate:20px 0}
+input[type=range]{width:100%;accent-color:var(--gold);height:44px}
+.run{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .run label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
-.run input{font-size:16px;min-height:44px;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
-.tiny{font-size:12px;color:var(--mut)}
+.run input{font-size:17px;min-height:48px;padding:8px 12px;border-radius:14px;border:1px solid var(--edge);background:rgba(255,255,255,.07);color:var(--ink)}
+.rowbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.tiny{font-size:12.5px;color:var(--mut);margin:14px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (min-width:760px){.dock{left:50%;right:auto;width:460px;translate:-50% 0}.sheet{left:50%;right:auto;width:520px;margin-left:-260px}}
 </style>
-  <aside class="ctl" aria-label="ตั้งค่า">
-    <fieldset><legend>ท่าของน้อง</legend><div class="chips" id="cPose">
-      <label><input type="radio" name="pose" value="hugpeace" checked><span>กอดคอ + ชูสองนิ้ว</span></label>
+</head>
+<body data-mode="idle">
+
+<div class="stage" id="stage">
+  <canvas id="out" width="900" height="1200" aria-label="ภาพจากกล้องพร้อมตัวละคร"></canvas>
+</div>
+
+<div class="hero">
+  <span class="mark">POD<b>M</b></span>
+  <h1>วิ่งจบแล้ว ถ่ายรูปกับน้องกัน</h1>
+  <p>ยืนใกล้กล้อง = เซลฟี่ · ยืนไกล = เต็มตัว</p>
+</div>
+
+<div class="topbar">
+  <button class="ib glass" id="bNew" hidden aria-label="ปิดกล้อง / ถ่ายใหม่"><span class="rt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>ถ่ายใหม่</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="status"><span class="pill glass" id="hud">กำลังเตรียมน้อง…</span><span class="pill glass" id="hud2" hidden></span></div>
+</div>
+
+<div class="dock">
+  <div class="tray glass" id="tray">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="pose" aria-selected="true">ท่า</button>
+      <button role="tab" data-tab="mood" aria-selected="false">สีหน้า</button>
+      <button role="tab" data-tab="look" aria-selected="false">ฟิลเตอร์</button>
+      <button role="tab" data-tab="more" aria-selected="false" aria-label="ตั้งค่าเพิ่มเติม" style="margin-left:auto"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    </div>
+    <div class="panel on" data-p="pose"><div class="chips" id="cPose">
+      <label><input type="radio" name="pose" value="hugpeace" checked><span>กอดคอ ✌</span></label>
       <label><input type="radio" name="pose" value="peace"><span>ชูสองนิ้ว</span></label>
-      <label><input type="radio" name="pose" value="hug"><span>กอดคอ + โบกมือ</span></label>
+      <label><input type="radio" name="pose" value="hug"><span>กอดคอ 👋</span></label>
       <label><input type="radio" name="pose" value="wave"><span>โบกมือ</span></label>
       <label><input type="radio" name="pose" value="cheer"><span>ชูแขนฉลอง</span></label>
       <label><input type="radio" name="pose" value="hips"><span>เท้าเอว</span></label>
       <label><input type="radio" name="pose" value="relaxed"><span>ยืนชิล</span></label>
       <label><input type="radio" name="pose" value="mirror"><span>ทำท่าตามฉัน</span></label>
-    </div></fieldset>
-    <fieldset><legend>สีหน้าน้อง</legend><div class="chips" id="cMood">
+    </div></div>
+    <div class="panel" data-p="mood"><div class="chips" id="cMood">
       <label><input type="radio" name="mood" value="auto" checked><span>ตามผลวิ่ง</span></label>
       <label><input type="radio" name="mood" value="smile"><span>ยิ้ม</span></label>
       <label><input type="radio" name="mood" value="joy"><span>ร่าเริง</span></label>
@@ -158,142 +163,122 @@ input[type=range]{flex:1;min-width:160px;accent-color:var(--gold);height:44px}
       <label><input type="radio" name="mood" value="tired"><span>เหนื่อย</span></label>
       <label><input type="radio" name="mood" value="sad"><span>เศร้า</span></label>
       <label><input type="radio" name="mood" value="normal"><span>หน้านิ่ง</span></label>
-    </div></fieldset>
-    <fieldset><legend>แสงบนตัวน้อง (อ่านจากกล้องอัตโนมัติ หรือเลือกเอง)</legend><div class="chips" id="cLight">
-      <label><input type="radio" name="light" value="auto" checked><span>อัตโนมัติ</span></label>
-      <label><input type="radio" name="light" value="dim"><span>ไฟสลัวนุ่ม</span></label>
-      <label><input type="radio" name="light" value="morning"><span>แดดเช้า</span></label>
-      <label><input type="radio" name="light" value="noon"><span>กลางวัน</span></label>
-      <label><input type="radio" name="light" value="golden"><span>เย็น</span></label>
-      <label><input type="radio" name="light" value="blue"><span>โพล้เพล้</span></label>
-      <label><input type="radio" name="light" value="overcast"><span>ฟ้าครึ้ม/ร่ม</span></label>
-      <label><input type="radio" name="light" value="backlit"><span>ย้อนแสง</span></label>
-      <label><input type="radio" name="light" value="indoorWarm"><span>ในร่มไฟวอร์ม</span></label>
-      <label><input type="radio" name="light" value="indoorCool"><span>ในร่มไฟขาว</span></label>
-      <label><input type="radio" name="light" value="night"><span>กลางคืน</span></label>
-      <label><input type="radio" name="light" value="neon"><span>ไฟสี/นีออน</span></label>
-      <label><input type="radio" name="light" value="flash"><span>แฟลช/แสงจอ</span></label>
-    </div></fieldset>
-    <fieldset><legend>ฟิลเตอร์หลังถ่าย (ให้น้องกับคุณอยู่ภาพเดียวกัน)</legend><div class="chips" id="cLook">
+    </div></div>
+    <div class="panel" data-p="look"><div class="chips" id="cLook">
       <label><input type="radio" name="look" value="auto" checked><span>เข้ากัน</span></label>
       <label><input type="radio" name="look" value="film"><span>ฟิล์ม</span></label>
       <label><input type="radio" name="look" value="warm"><span>อบอุ่น</span></label>
       <label><input type="radio" name="look" value="cool"><span>เย็น</span></label>
       <label><input type="radio" name="look" value="mono"><span>ขาวดำ</span></label>
       <label><input type="radio" name="look" value="none"><span>ไม่ใส่</span></label>
-    </div></fieldset>
-    <fieldset><legend>น้องยืนตรงไหน</legend><div class="chips" id="cPlace">
+    </div></div>
+  </div>
+
+  <div id="cta">
+    <button class="btn gold big" id="bLive" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>เปิดกล้อง</button>
+    <button class="btn gold big" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>ถ่ายรูป</button>
+    <button class="btn textbtn" id="bPick">หรือเลือกรูปจากเครื่อง</button>
+    <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · รูปอยู่ในเครื่องคุณเท่านั้น</p>
+  </div>
+
+  <div class="bar">
+    <button class="btn l" id="bTune" aria-expanded="false" aria-controls="tray"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>ปรับแต่ง</span></button>
+    <button class="shutter" id="bShot" hidden aria-label="ถ่ายทันที"></button>
+    <button class="btn gold big" id="bSave" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึก</button>
+    <div class="r"><button class="ib glass big" id="bFlip" hidden aria-label="สลับกล้องหน้า/หลัง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg></button><button class="ib glass big" id="bShare" hidden aria-label="แชร์"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button></div>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<section class="sheet glass" id="sheet" aria-label="ตั้งค่าเพิ่มเติม">
+  <div class="grab"></div>
+  <h2>เพิ่มเติม <button class="ib" id="bSheetX" style="background:rgba(255,255,255,.1);border:0;width:44px;height:44px" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
+
+  <h3>ข้อมูลวิ่ง (ขึ้นบนการ์ดในรูป)</h3>
+  <div class="run">
+    <label>ระยะ (กม.)<input id="km" inputmode="decimal" value="5.02"></label>
+    <label>เวลา (นาที:วินาที)<input id="time" inputmode="numeric" value="28:41"></label>
+  </div>
+  <label class="sw"><span>วันนี้ทำสถิติใหม่ (PB)<small id="moodNote"></small></span><input type="checkbox" id="tPb"></label>
+  <label class="sw"><span>การ์ดสถิติวิ่งบนรูป</span><input type="checkbox" id="tCard" checked></label>
+
+  <h3>น้องยืนตรงไหน</h3>
+  <div class="chips" id="cPlace">
       <label><input type="radio" name="place" value="auto" checked><span>อัตโนมัติ</span></label>
-      <label><input type="radio" name="place" value="selfie"><span>เซลฟี่ชิดตัว</span></label>
-      <label><input type="radio" name="place" value="half"><span>ครึ่งตัว</span></label>
-      <label><input type="radio" name="place" value="side"><span>ยืนข้างๆ ทั้งตัว</span></label>
+      <label><input type="radio" name="place" value="selfie"><span>เซลฟี่</span></label>
+      <label><input type="radio" name="place" value="side"><span>เต็มตัว</span></label>
       <label><input type="radio" name="place" value="peek"><span>โผล่หลังไหล่</span></label>
-    </div><div class="chips" id="cSide">
+    </div>
+  <div style="height:8px"></div>
+  <div class="chips" id="cSide">
       <label><input type="radio" name="side" value="auto" checked><span>เลือกฝั่งให้</span></label>
       <label><input type="radio" name="side" value="left"><span>ซ้าย</span></label>
       <label><input type="radio" name="side" value="right"><span>ขวา</span></label>
-    </div></fieldset>
-    <fieldset><legend>ขนาดน้อง <span class="tiny" id="sizeV">100%</span></legend>
-      <div class="row"><input type="range" id="size" min="60" max="140" value="100" aria-label="ขนาดน้อง"></div>
-    </fieldset>
-    <fieldset><legend>แสดงผล</legend>
-      <label class="sw"><input type="checkbox" id="tEnh" checked> ปรับแสง + ความคมอัตโนมัติ (Auto enhance)</label>
-      <label class="sw"><input type="checkbox" id="tFx" checked> เอฟเฟกต์สวยบนตัวน้อง (แสงฟุ้ง + สีสด + คมชัด)</label>
-      <label class="sw"><input type="checkbox" id="tSkel"> มุมมอง AR Engine (จุดร่างกาย 33 จุด + ระยะ)</label>
-      <label class="sw"><input type="checkbox" id="tCard" checked> การ์ดสถิติวิ่งบนรูป</label>
-      <label class="sw"><input type="checkbox" id="tFollow" checked> น้องทำท่าตามคุณ (ชูสองมือ = เชียร์ · ยกมือ = โบกมือ/ชูสองนิ้ว · เท้าเอว = เท้าเอว)</label>
-      <label class="sw"><input type="checkbox" id="tPb"> วันนี้ทำสถิติใหม่ (PB) <span id="moodNote" style="opacity:.7;margin-left:6px"></span></label>
-      <label class="sw"><input type="checkbox" id="tSound" checked> เสียง (น้องทักตอนเข้ามา + เสียงชัตเตอร์)</label>
-    </fieldset>
-    <fieldset><legend>ข้อมูลวิ่ง <span class="tiny">(ตัวอย่าง — ในแอปจริงดึงจากรอบที่วิ่ง)</span></legend>
-      <div class="run">
-        <label>ระยะ (กม.)<input id="km" inputmode="decimal" value="5.02"></label>
-        <label>เวลา (นาที:วินาที)<input id="time" inputmode="numeric" value="28:41"></label>
-      </div>
-    </fieldset>
-  </aside>
-</div></main>
+    </div>
+  <label class="sw" style="margin-top:8px"><span>วัดพื้นด้วย AR<small>ก้มกล้องให้เห็นพื้น แล้วแตะพื้นตรงที่อยากให้น้องยืน</small></span><input type="checkbox" id="tFloor" checked></label>
+  <h3>ขนาดน้อง <span id="sizeV">100%</span></h3>
+  <input type="range" id="size" min="60" max="140" value="100" aria-label="ขนาดน้อง">
 
-<style>
-.how{border-top:1px solid var(--line)}
-.how h2,.dev h2{font-size:clamp(24px,3vw,34px);margin-bottom:6px}
-.lead{color:var(--mut);margin:0 0 22px;max-width:70ch}
-.pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;counter-reset:s}
-@media(max-width:980px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:520px){.pipe{grid-template-columns:minmax(0,1fr)}}
-.step{background:var(--chip);border-radius:18px;padding:16px;display:grid;gap:6px;align-content:start;position:relative}
-.step.eng{background:#151413;color:#f3f1ec}
-.step.eng p{color:#c9c4ba}
-.step h3{font-size:19px}
-.step .tag{font:600 12px/1 "IBM Plex Sans Thai",sans-serif;color:var(--goldink)}
-.step.eng .tag{color:var(--gold)}
-.step p{margin:0;font-size:14.5px;color:var(--mut)}
-.types{margin-top:26px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-@media(max-width:760px){.types{grid-template-columns:minmax(0,1fr)}}
-.type{border:1.5px solid var(--line);border-radius:18px;padding:16px}
-.type.on{border-color:var(--gold)}
-.type h3{font-size:18px;margin-bottom:4px}
-.type p{margin:0;font-size:14.5px;color:var(--mut)}
-.type .use{display:block;margin-top:8px;font-size:13.5px;color:var(--ink)}
-</style>
-<section class="band how"><div class="wrap">
-  <h2>ระบบนี้ทำงานยังไง</h2>
-  <p class="lead">ใช้โครงเดียวกับในคลิป AR ของ LTIC KKU: กล้องส่งภาพ → AR Engine 3 ขั้น → จอแสดงผล ต่างกันตรงที่ไม่ต้องใช้ marker เพราะ “ร่างกายคน” ทำหน้าที่เป็น marker แทน</p>
-  <div class="pipe">
-    <div class="step"><span class="tag">Eye</span><h3>กล้องมือถือ</h3><p>กล้องหน้าหรือหลังส่งภาพเข้ามาทีละเฟรม (โหมดรูป: ใช้รูปเดียว)</p></div>
-    <div class="step eng"><span class="tag">AR Engine · Image Analysis</span><h3>หาคนในภาพ</h3><p>MediaPipe Pose หาตัวคน และตัดเงาร่างกายออกมาเป็น mask</p></div>
-    <div class="step eng"><span class="tag">AR Engine · Pose Estimation</span><h3>33 จุดร่างกาย</h3><p>จากไหล่ สะโพก ข้อเท้า คำนวณ “1 เมตร = กี่พิกเซล” ระยะห่างจากกล้อง และระดับพื้น</p></div>
-    <div class="step eng"><span class="tag">AR Engine · 3D Rendering</span><h3>วางน้องในฉาก</h3><p>three.js วาดน้องที่ระยะเดียวกับคุณ มุมกล้องเดียวกัน แสงตามโทนรูป แขนน้องใช้ IK เล็งไปหลังคอคุณ แล้วใช้ mask ตัวคุณบังแขนให้ดูเหมือนกอดคอจริง</p></div>
-    <div class="step"><span class="tag">Display</span><h3>จอ + รูปที่บันทึก</h3><p>รวมภาพจริง น้อง 3D และการ์ดสถิติวิ่ง เป็นรูปเดียวพร้อมแชร์</p></div>
-  </div>
-  <div class="types">
-    <div class="type"><h3>Marker-based</h3><p>ส่องกล้องที่ภาพสัญลักษณ์หรือ AR Code แล้วโมเดล 3D โผล่บนนั้น</p><span class="use">ไอเดียต่อ: ป้ายบูธ PODM ในสวน ส่องแล้วน้องโผล่มาทักทาย</span></div>
-    <div class="type on"><h3>Markerless ← ระบบนี้</h3><p>วิเคราะห์จากลักษณะในภาพเอง ไม่ต้องมี marker เช่น วางเฟอร์นิเจอร์ในห้อง หรือจับร่างกายคน</p><span class="use">ใช้กับการถ่ายรูปหลังวิ่ง เพราะคนวิ่งไม่ต้องพกอะไรเพิ่ม</span></div>
-    <div class="type"><h3>Location-based</h3><p>ใช้ GPS ระบุตำแหน่ง แบบ Pokémon GO</p><span class="use">ไอเดียต่อ: น้องรออยู่ที่จุดเช็คอินหรือเส้นชัยในเส้นทางวิ่ง</span></div>
-  </div>
-</div></section>
+  <h3>แสงบนตัวน้อง <span style="font-weight:400">(ปกติอ่านจากกล้องเอง)</span></h3>
+  <div class="chips" id="cLight">
+      <label><input type="radio" name="light" value="auto" checked><span>อัตโนมัติ</span></label>
+      <label><input type="radio" name="light" value="morning"><span>แดดเช้า</span></label>
+      <label><input type="radio" name="light" value="noon"><span>กลางวัน</span></label>
+      <label><input type="radio" name="light" value="golden"><span>เย็น</span></label>
+      <label><input type="radio" name="light" value="blue"><span>โพล้เพล้</span></label>
+      <label><input type="radio" name="light" value="overcast"><span>ฟ้าครึ้ม/ร่ม</span></label>
+      <label><input type="radio" name="light" value="backlit"><span>ย้อนแสง</span></label>
+      <label><input type="radio" name="light" value="indoorWarm"><span>ไฟวอร์ม</span></label>
+      <label><input type="radio" name="light" value="indoorCool"><span>ไฟขาว</span></label>
+      <label><input type="radio" name="light" value="night"><span>กลางคืน</span></label>
+      <label><input type="radio" name="light" value="neon"><span>ไฟสี/นีออน</span></label>
+      <label><input type="radio" name="light" value="flash"><span>แฟลช/แสงจอ</span></label>
+    </div>
+  <h3>การทำงาน</h3>
+  <label class="sw"><span>น้องทำท่าตามคุณ<small>ชูสองมือ = เชียร์ · ยกมือ = โบกมือ · เท้าเอว = เท้าเอว</small></span><input type="checkbox" id="tFollow" checked></label>
+  <label class="sw"><span>เสียง</span><input type="checkbox" id="tSound" checked></label>
+  <label class="sw"><span>ปรับแสงและความคมอัตโนมัติ</span><input type="checkbox" id="tEnh" checked></label>
+  <label class="sw"><span>โหมดนักพัฒนา<small>แสดงจุดร่างกาย 33 จุดและค่าที่ระบบอ่านได้</small></span><input type="checkbox" id="tSkel"></label>
 
-<style>
-.dev{border-top:1px solid var(--line)}
-.dev ul{margin:0;padding-left:20px;display:grid;gap:8px;max-width:80ch}
-.dev code{font-size:14px;background:var(--chip);padding:1px 6px;border-radius:6px}
-</style>
-<section class="band dev"><div class="wrap">
-  <h2>ส่งต่อทีมแอป</h2>
-  <p class="lead">สิ่งที่ทำไว้ในเดโมนี้ และสิ่งที่ต้องทำต่อ</p>
-  <ul>
-    <li>ตัวละคร <code>model/podm_f.glb</code> มาจาก PODM_F_Refined_v7.fbx ใส่ rig อัตโนมัติ 39 กระดูก (ตัว + นิ้วข้างละ 10) ตั้งชื่อแบบ Mixamo (Hips, LeftArm, LeftHandIndex1…) ท่าทั้งหมดหมุนกระดูกด้วยโค้ด + IK ไม่ใช้ไฟล์ animation</li>
-    <li>FBX ไม่ได้ฝัง texture มา (ชี้ไปที่ <code>C:\Users\TAN\output\textures</code>) ตอนนี้จึงใช้สีพื้นแทน ถ้าส่งโฟลเดอร์ texture มาจะใส่ให้ครบ</li>
-    <li>rig อัตโนมัติยังไม่มีกระดูกหน้า ถ้าจะให้น้องยิ้ม กระพริบตา หรือขยับปาก ให้ใช้ rig จาก CC5/AccuRIG แทน (ชื่อกระดูกเดิมใช้ต่อได้)</li>
-    <li>กล้องสดใช้ได้บน Safari (iOS 15+) และ Chrome (Android) ผ่าน https ถ้าเปิดจากแอปแชท (LINE, Messenger) แล้วกล้องไม่ขึ้น ให้กดเปิดใน Safari/Chrome · ถ้าจะใส่ในแอป Flutter ต้องเปิดสิทธิ์กล้องและอนุญาต getUserMedia ใน WebView</li>
-    <li>เทคนิคกันน้องกระตุก/หาย: กรองจุดร่างกายด้วย One Euro filter, จุดต้องเห็นชัด/หายชัดก่อนนับ (hysteresis), หลุดการจับชั่วคราวน้องจะค้างที่เดิม 1.2 วิ แล้วค่อยจางหาย ไม่เด้งเข้าใหม่ถ้ากลับมาภายใน 3 วิ, โหมดล็อกตามระยะคน (ใกล้กว่า ~1.25 ม. = เซลฟี่, ไกลกว่า ~1.6 ม. = เต็มตัว, ช่วงกลางคงโหมดเดิม และต้องอยู่ระยะใหม่ 0.7 วิ ถึงจะสลับ แล้วน้องเดินไปที่ใหม่แบบนุ่มๆ ไม่วาร์ป), ค่าระยะที่กระโดดผิดปกติจะไม่นับถ้าไม่ค้าง 0.35 วิ, ฝั่งซ้าย/ขวาก็ล็อกไว้เหมือนกัน, หลุดการจับ < 8 วิ น้องค่อยๆ กลับมาตรงที่เดิม ไม่วิ่งเข้าใหม่</li>
-    <li>แสงตามกล้อง (light estimation): อ่านจากภาพทุก ~0.3 วิ — ความสว่าง, อุณหภูมิสีแสง (K, สูตร McCamy จากส่วนสว่างของภาพ), สีเขียว/ม่วงของไฟ (ฟลูออเรสเซนต์), ความต่างแสงหน้า/ฉากหลัง (ย้อนแสง/แฟลช), ทิศแสงจากเงาบนหน้า, สีเด่น (นีออน) + เวลา/มุมดวงอาทิตย์จากนาฬิกา → แยกเป็น แดดเช้า / กลางวัน / บ่าย / เย็น (โกลเด้นอาวร์) / โพล้เพล้ / ฟ้าครึ้ม / ในร่มไฟวอร์ม / ไฟขาว-ฟลูออเรสเซนต์ / ไฟเพดาน / กลางคืน / นีออน / แฟลช / มืดมาก (+ ย้อนแสง) แล้วตั้งไฟหลัก ไฟฟิล ไฟขอบหลัง (rim) ความสูงแสง ความแข็งเงา แสงฟุ้ง ความอิ่มสี grain ให้น้อง ค่อยๆ เปลี่ยนตามเวลา (~0.7 วิ) ชื่อฉากต้องค้าง 1.2 วิ ถึงจะเปลี่ยน · กล้องหน้า: noise มาก/เนียนกว่า → น้องนุ่มลงนิด · iPhone ออกโทนอุ่นนิด · Samsung สีสดนิด</li>
-    <li>ฟิลเตอร์ให้อยู่ภาพเดียวกัน (image harmonization): วัดสี/ความสว่าง/คอนทราสต์ของภาพรอบตัวน้องแล้วดึงสีน้องเข้าหา (Reinhard color transfer แบบบางส่วนใน YCbCr), light wrap (แสงจากฉากหลังซึมเข้าขอบตัวน้อง), วัด noise ของกล้องจากรูปแล้วใส่ grain ขนาดเดียวกันให้น้อง, แล้วใส่ look เดียวกันทั้งภาพ (curve, split-tone, vignette, grain ร่วม) เลือกได้ เข้ากัน / ฟิล์ม / อบอุ่น / เย็น / ขาวดำ</li>
-    <li>เทคนิคภาพ: ขอกล้อง 1080p + โฟกัส/แสง/white balance อัตโนมัติต่อเนื่อง, ปรับระดับแสง gamma ความคมบน GPU ทุกเฟรม (ค่าค่อยๆ เปลี่ยน ไม่กระพริบ), ประเมินทิศแสงจากใบหน้าแล้วจัดไฟให้น้อง, ใส่ grain แบบกล้องให้น้องกลืนกับภาพ, กดถ่าย: ถ่ายทันทีตอนกด (ไม่มีนับถอยหลัง) เอาเฟรมที่กดกับอีก 2 เฟรมถัดไป (~60 ms) แล้วเลือกเฟรมคมสุด → เพิ่มความคมเฉพาะขอบ ไม่ขยาย noise · รูปสุดท้ายสูงสุด 2560 px</li>
-    <li>ตัวจับร่างกาย: MediaPipe Pose (Apache-2.0) โหลดจาก jsDelivr CDN ทำงานในเครื่อง ไม่ส่งรูปขึ้นเซิร์ฟเวอร์ โหลดครั้งแรกราว 16 MB</li>
-  </ul>
-</div></section>
+  <div class="rowbtns">
+    <button class="btn" id="bReset" hidden>ยกเลิกจุดที่ปัก / จัดตำแหน่งใหม่</button>
+    <button class="btn" id="bNative" hidden>ถ่ายด้วยกล้องเครื่อง (ชัดสุด)</button>
+  </div>
+  <p class="tiny" id="note">รูปไม่ถูกส่งไปไหน ประมวลผลในเครื่องทั้งหมด · หลังถ่าย ลากที่รูปเพื่อขยับน้องได้</p>
+</section>
+
+<div class="count" id="count" hidden></div>
+<input type="file" id="fCam" accept="image/*" capture="user" hidden>
+<input type="file" id="fPick" accept="image/*" hidden>
+<video id="vid" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
+
+<script>{
+  const B = document.body, $ = (i) => document.getElementById(i);
+  if (/[?&]debug=1/.test(location.search)) B.classList.add('debug');
+  // tray: tabs + one row of chips
+  const setTab = (t) => { for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t); for (const p of document.querySelectorAll('.panel')) p.classList.toggle('on', p.dataset.p === t);
+    const c = document.querySelector('.panel.on input:checked'); if (c) c.parentElement.scrollIntoView({ inline: 'center', block: 'nearest' }); };
+  const tray = (open, mini) => { B.classList.toggle('tray-open', open); B.classList.toggle('tray-mini', !!(open && mini)); $('bTune').setAttribute('aria-expanded', open && !mini); };
+  const sheet = (open) => B.classList.toggle('sheet-open', open);
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => (b.dataset.tab === 'more' ? sheet(true) : setTab(b.dataset.tab)));
+  $('bTune').addEventListener('click', () => tray(B.classList.contains('tray-mini') || !B.classList.contains('tray-open')));
+  $('scrim').addEventListener('click', () => sheet(false)); $('bSheetX').addEventListener('click', () => sheet(false));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') sheet(false); });
+  $('tSkel').addEventListener('change', (e) => B.classList.toggle('debug', e.target.checked || /[?&]debug=1/.test(location.search)));
+  // what you need changes with the moment: live = nothing open, after the shot = filters
+  let last = B.dataset.mode;
+  new MutationObserver(() => { const m = B.dataset.mode; if (m === last) return; last = m; sheet(false);
+    if (m === 'photo') { setTab('look'); tray(true, true); } else { tray(false); if (m === 'live') setTab('pose'); } }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
+  // status pill: appears when it has something new to say, then gets out of the way
+  const hud = $('hud'); let ht = 0;
+  const show = () => { hud.classList.add('show'); clearTimeout(ht); if (!/กำลัง|…|โหลด/.test(hud.textContent) || /เสร็จ/.test(hud.textContent)) ht = setTimeout(() => hud.classList.remove('show'), 3200); };
+  new MutationObserver(show).observe(hud, { childList: true, characterData: true, subtree: true }); show();
+}</script>
 
 <script>window.PODM_MP_BASE="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/";window.PODM_MODEL="podm_f.glb";</script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","./face.js":"./face.js?v=14","./look.js":"./look.js?v=14","./light.js":"./light.js?v=14"}}</script>
-<script type="module" src="app.js?v=14"></script>
-<script>
-// Browsers keep an old copy of this page for a while. Ask the server which version is live and, if this copy is older, load the new one.
-// On every release, raise all the ?v= numbers above together.
-(() => {
-  const ver = (t) => (t.match(/src="app\.js\?v=(\d+)"/) || [])[1], mine = ver(document.documentElement.innerHTML);
-  const check = async () => {
-    try {
-      const live = ver(await (await fetch(location.pathname, { cache: 'no-store' })).text());
-      if (!live || +live <= +mine || sessionStorage.podmV === live) return;
-      if (window.__podm && window.__podm.S.mode !== 'idle') return; // never interrupt a photo or the live camera
-      sessionStorage.podmV = live; await fetch(location.href, { cache: 'reload' }); location.reload();
-    } catch {}
-  };
-  check(); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-})();
-</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

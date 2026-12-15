@@ -23,7 +23,6 @@ export const SCENES = {
   night:      { th: 'กลางคืน · ไฟถนน/ไฟเมือง',     k: 2600, sky: 6200, key: 1.05, amb: .28, elev: 55, rim: .45, hard: .55, sat: .86, grain: 1.7, haze: .06, expo: .9 },
   neon:       { th: 'ไฟสี / นีออน',               k: 6000, sky: 6000, key: .9, amb: .4, elev: 25, rim: 1.1, hard: .45, sat: 1.12, grain: 1.5, haze: .1, expo: .92 },
   flash:      { th: 'แฟลช / แสงจากจอ',             k: 6200, sky: 6000, key: 1.7, amb: .28, elev: 6,  rim: .05, hard: .85, sat: .97, grain: 1.2, haze: 0,  expo: 1.02, frontal: 1 },
-  dim:        { th: 'ไฟสลัวนุ่ม (dim light)',      k: 3500, sky: 4300, key: .95, amb: .42, elev: 34, rim: 3, hard: .15, sat: 1.05, grain: 1, haze: .04, expo: .84 },
   dark:       { th: 'มืดมาก',                     k: 3600, sky: 7000, key: .6, amb: .25, elev: 45, rim: .3, hard: .3,  sat: .75, grain: 2.2, haze: .05, expo: .85 },
   backlit:    { th: 'ย้อนแสง',                    k: 5200, sky: 7500, key: .75, amb: .95, elev: 30, rim: 1.7, hard: .3, sat: .95, grain: .9, haze: .28, expo: 1.02 },
 };
@@ -154,7 +153,7 @@ export function targetRig(R, sceneKey, flags, ctx) {
     label: P.th + (B ? ' · ย้อนแสง' : ''), scene: sceneKey, cct: Math.round(R.cct / 50) * 50,
     keyC, skyC, groundC,
     key: mod(P.key, B ? B.key : 0, w) * lvl, amb: mod(P.amb, B ? B.amb : 0, w) * lvl,
-    rim: mod(P.rim, B ? B.rim : 0, w) * Math.max(.5, lvl), rimC: B || sceneKey === 'golden' || sceneKey === 'dim' ? keyC : skyC,
+    rim: mod(P.rim, B ? B.rim : 0, w) * Math.max(.5, lvl), rimC: B || sceneKey === 'golden' ? keyC : skyC,
     elev: P.frontal ? 6 : (R.face ? Math.max(5, P.elev * .75 + (R.face.up - .3) * 25) : P.elev), side: P.frontal ? 0 : side, frontal: !!P.frontal,
     hard: mod(P.hard, B ? B.hard : 0, w), sat: mod(P.sat, B ? B.sat : 1, w) * (ctx.dev.samsung ? 1.04 : 1),
     grain: mod(P.grain, B ? B.grain : 1, w) * (ctx.front ? 1.15 : 1), haze: mod(P.haze, B ? B.haze : 0, w),
@@ -163,9 +162,8 @@ export function targetRig(R, sceneKey, flags, ctx) {
   };
 }
 export function createRig() {
-  // before any photo: a soft, slightly dim studio with a warm back light
-  const cur = { keyC: new THREE.Color(1, .95, .91), skyC: new THREE.Color(1, .95, .93), groundC: new THREE.Color(.66, .5, .45), rimC: new THREE.Color(1, .8, .64),
-    key: 1.45, amb: .78, rim: 1.3, elev: 34, side: .72, hard: .5, sat: 1, grain: 1, haze: 0, soft: 0, expo: 1, env: .4, label: '', scene: '', cct: 6500 };
+  const cur = { keyC: new THREE.Color(1, 1, 1), skyC: new THREE.Color(1, 1, 1), groundC: new THREE.Color(.5, .45, .4), rimC: new THREE.Color(1, 1, 1),
+    key: 1.6, amb: 1, rim: .2, elev: 40, side: .4, hard: .5, sat: 1, grain: 1, haze: 0, soft: 0, expo: 1, env: .5, label: '', scene: '', cct: 6500 };
   let tgt = null, sceneHold = { key: null, cand: null, t: 0 };
   const tmp = new THREE.Color();
   return {

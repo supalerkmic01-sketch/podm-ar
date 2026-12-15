@@ -4,14 +4,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createFace } from './face.js';
-import { applyLook } from './look.js';
 import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
 const stageEl = $('stage'), hud = $('hud'), hud2 = $('hud2'), video = $('vid');
 const CHAR_H = 1.34; // model height in metres
-const HEAD_K = 1.12; // bigger head = cuter, more toy-like proportions
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const IS_TOP = (() => { try { return window.top === window.self; } catch { return false; } })();
 const CAN_LIVE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext &&
@@ -21,11 +19,11 @@ const CAN_LIVE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedi
 const S = {
   mode: 'idle', W: 900, H: 1200, mirror: false, lm: null, hasMask: false, m: null,
   pose: 'hugpeace', place: 'auto', side: 'auto', size: 1, skel: false, card: true,
-  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, fx: true, mood: 'auto', look: 'auto', light: 'auto', sound: true, follow: true, pb: false,
+  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'auto', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
 S.mode = 'idle'; S.drag = { x: 0, y: 0 };
-const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, fx, mood, look, light, sound, follow, pb } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, fx, mood, look, light, sound, follow, pb })); } catch {} };
+const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor })); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
 const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d');
@@ -134,13 +132,11 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec2 uv;uniform sampler2D tF,tP,tC,tM,tB;uniform vec2 px,mpx;uniform float aC,bC,gr,seed,mir,th,ew,sig,occ;
-uniform vec3 hM,hS,cM,cS,gS,hzC;uniform float hK,wK,lk,eG,mW,cSat,hz,shK;uniform vec2 shD;uniform vec4 lA,lB;uniform sampler2D tG;uniform vec2 gpx;uniform float fx;
+varying vec2 uv;uniform sampler2D tF,tP,tC,tM,tB;uniform vec2 px,mpx;uniform float aC,bC,gr,seed,mir,lo,hi,sig,occ;
+uniform vec3 hM,hS,cM,cS,gS,hzC;uniform float hK,wK,lk,eG,mW,cSat,hz,shK;uniform vec2 shD;uniform vec4 lA,lB;
 float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453);}
 vec3 toY(vec3 c){return vec3(dot(c,vec3(.299,.587,.114)),dot(c,vec3(-.1687,-.3313,.5)),dot(c,vec3(.5,-.4187,-.0813)));}
 vec3 toR(vec3 y){return vec3(y.x+1.402*y.z,y.x-.344136*y.y-.714136*y.z,y.x+1.772*y.y);}
-// her own soft-focus copy (a tiny image, smoothed again here): premultiplied colour, so it fades to nothing around her
-vec4 soft(vec2 p,float r){vec4 s=texture2D(tG,p)*2.;for(int k=0;k<8;k++){float an=float(k)*.7854;vec2 d=vec2(cos(an),sin(an))*gpx;s+=texture2D(tG,p+d*r)+texture2D(tG,p+d*r*2.)*.5;}return s/14.;}
 void main(){
  vec3 bg=texture2D(tF,uv).rgb;
  vec2 o=px*bC;
@@ -168,50 +164,27 @@ void main(){
   u=mix(vec3(L2),u,cSat);                         // scene saturation (night → muted, neon/sunset → richer)
   u=mix(u,hzC,hz*(.3+.7*(1.-L2)));                 // back-light glow veils the shadows
   c.rgb=clamp(u,0.,1.)*c.a;}
- // beauty pass, on her only (like a ReShade preset): crisp detail, local contrast, dreamy highlights, richer colour, pastel edge light
- vec4 gl0=fx>0.?soft(uv,1.6):vec4(0.);
- if(fx>0.&&c.a>.02){
-  vec3 u=c.rgb/c.a,W=vec3(.299,.587,.114);
-  vec2 s1=px*max(1.,.0011/max(px.x,px.y));
-  vec4 n=texture2D(tC,uv+vec2(s1.x,0.))+texture2D(tC,uv-vec2(s1.x,0.))+texture2D(tC,uv+vec2(0.,s1.y))+texture2D(tC,uv-vec2(0.,s1.y));
-  vec4 m=texture2D(tC,uv);
-  float det=dot(m.rgb/max(m.a,.02)-n.rgb/max(n.a,.02),W)*smoothstep(3.2,4.,n.a);
-  u+=clamp(det,-.07,.07)*.4*fx;
-  vec3 g=gl0.rgb/max(gl0.a,.05);float L=dot(u,W),Lg=dot(g,W);
-  u*=1.+clamp(L-Lg,-.25,.25)*.28*fx;
-  u=mix(u,1.-(1.-u)*(1.-g*smoothstep(.35,.95,Lg)),.05*fx);
-  u=mix(u,u*u*(3.-2.*u),.2*fx);
-  L=dot(u,W);float mx=max(u.r,max(u.g,u.b)),mn=min(u.r,min(u.g,u.b));
-  u=mix(vec3(L),u,1.+.18*fx*(1.-smoothstep(.25,.75,mx-mn)));
-  u+=(vec3(.02,-.004,.008)*(1.-L)+vec3(.006,-.002,.004)*L)*fx;
-  float ed=smoothstep(.93,.5,gl0.a)*c.a;
-  u=1.-(1.-u)*(1.-vec3(1.,.8,.72)*ed*(.04+.14*Lg)*fx);
-  c.rgb=clamp(u,0.,1.)*c.a;}
  // 3) the camera's own noise on her too
  c.rgb+=vec3(rnd(uv*1024.)-.5,rnd(uv*1024.+7.)-.5,rnd(uv*1024.+13.)-.5)*vec3(1.,.85,1.)*gr*c.a;
  if(occ>.5&&shK>0.&&c.a>.01){
   // your shadow on her (you stand in front, between her and the light) + soft contact darkening where you touch
   vec2 m0=vec2(mir>.5?1.-uv.x:uv.x,uv.y),sd=vec2(mir>.5?-shD.x:shD.x,shD.y);
-  float shd=0.,ao=0.;
+  float cast=0.,ao=0.;
   for(int k=0;k<6;k++){float an=float(k)*1.0472;vec2 r=vec2(cos(an),sin(an))*mpx;
-   shd+=texture2D(tM,m0+sd+r*2.5).a;ao+=texture2D(tM,m0+r*4.).a*.6+texture2D(tM,m0+r*9.).a*.4;}
-  shd=smoothstep(.15,.75,shd/6.);ao=smoothstep(.02,.6,ao/6.);
-  c.rgb*=1.-shK*max(shd,ao*.8);}
+   cast+=texture2D(tM,m0+sd+r*2.5).a;ao+=texture2D(tM,m0+r*4.).a*.6+texture2D(tM,m0+r*9.).a*.4;}
+  cast=smoothstep(.15,.75,cast/6.);ao=smoothstep(.02,.6,ao/6.);
+  c.rgb*=1.-shK*max(cast,ao*.8);}
  c*=aC;
- if(fx>0.){vec4 h=soft(uv,2.6);bg=1.-(1.-bg)*(1.-h.rgb*vec3(1.,.88,.8)*.08*fx*aC);} // a faint glow spills behind her
  vec3 col=c.rgb+bg*(1.-c.a);
  if(occ>.5){
   vec2 mu=vec2(mir>.5?1.-uv.x:uv.x,uv.y);
-  vec3 g=texture2D(tP,uv).rgb;float s=0.,w=0.;vec2 dm=vec2(0.);
+  vec3 g=texture2D(tP,uv).rgb;float s=0.,w=0.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
    vec2 oo=vec2(float(i),float(j))*mpx;
    float m=texture2D(tM,mu+oo).a;
    vec3 gc=texture2D(tP,uv+vec2(mir>.5?-oo.x:oo.x,oo.y)).rgb;
-   float wc=exp(-dot(g-gc,g-gc)*sig);s+=m*wc;w+=wc;dm+=vec2(float(i),float(j))*m;}
-  // every pixel is either her or you, never a see-through mix: where the mask is unsure (dark hair on a dark chair)
-  // its ramp is many pixels wide, so divide by its slope to keep the blend only a thin anti-aliased line
-  float hw=clamp(length(dm)/6.*ew,.01,.18);
-  float a=smoothstep(th-hw,th+hw,s/max(w,1e-4));
+   float wc=exp(-dot(g-gc,g-gc)*sig);s+=m*wc;w+=wc;}
+  float a=smoothstep(lo,hi,s/max(w,1e-4));
   col=mix(col,g,a);}
  if(lk>0.){ // 4) one look over the whole photo, so you and her are graded together
   vec3 x=clamp(col,0.,1.);
@@ -226,17 +199,16 @@ void main(){
   col=mix(col,x,lk);}
  gl_FragColor=vec4(clamp(col,0.,1.),1.);}`));
   gl.linkProgram(pr);
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn('compositor shader failed, using the 2D fallback:', gl.getAttachedShaders(pr).map((o) => gl.getShaderInfoLog(o)).join('') || gl.getProgramInfoLog(pr)); return { ok: false }; }
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return { ok: false };
   gl.useProgram(pr);
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-  const T = { F: mk(), P: mk(), C: mk(), M: mk(), B: mk(), G: mk() };
-  const g1 = document.createElement('canvas'), g2 = document.createElement('canvas'), x1 = g1.getContext('2d'), x2 = g2.getContext('2d'); x1.imageSmoothingQuality = x2.imageSmoothingQuality = 'high';
-  const U = {}; for (const n of ['tF', 'tP', 'tC', 'tM', 'tB', 'px', 'mpx', 'aC', 'bC', 'gr', 'seed', 'mir', 'th', 'ew', 'sig', 'occ', 'hM', 'hS', 'cM', 'cS', 'gS', 'hK', 'wK', 'lk', 'eG', 'mW', 'lA', 'lB', 'cSat', 'hz', 'hzC', 'shK', 'shD', 'tG', 'gpx', 'fx']) U[n] = gl.getUniformLocation(pr, n);
-  gl.uniform1i(U.tF, 0); gl.uniform1i(U.tP, 1); gl.uniform1i(U.tC, 2); gl.uniform1i(U.tM, 3); gl.uniform1i(U.tB, 4); gl.uniform1i(U.tG, 5);
+  const T = { F: mk(), P: mk(), C: mk(), M: mk(), B: mk() };
+  const U = {}; for (const n of ['tF', 'tP', 'tC', 'tM', 'tB', 'px', 'mpx', 'aC', 'bC', 'gr', 'seed', 'mir', 'lo', 'hi', 'sig', 'occ', 'hM', 'hS', 'cM', 'cS', 'gS', 'hK', 'wK', 'lk', 'eG', 'mW', 'lA', 'lB', 'cSat', 'hz', 'hzC', 'shK', 'shD']) U[n] = gl.getUniformLocation(pr, n);
+  gl.uniform1i(U.tF, 0); gl.uniform1i(U.tP, 1); gl.uniform1i(U.tC, 2); gl.uniform1i(U.tM, 3); gl.uniform1i(U.tB, 4);
   const up = (unit, tex, src, premul) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); };
   return {
     ok: true, canvas: c,
@@ -250,7 +222,7 @@ void main(){
       const L = Math.max(S.W, S.H) / 256; // one step of the body mask's coarse grid
       gl.uniform2f(U.px, 1 / S.W, 1 / S.H); gl.uniform2f(U.mpx, L / S.W, L / S.H);
       gl.uniform1f(U.aC, o.alpha); gl.uniform1f(U.bC, o.blur); gl.uniform1f(U.gr, o.grain); gl.uniform1f(U.seed, o.seed);
-      gl.uniform1f(U.mir, o.mir ? 1 : 0); gl.uniform1f(U.th, .58); gl.uniform1f(U.ew, Math.max(1, Math.max(S.W, S.H) / 1400) / L); gl.uniform1f(U.sig, 28); gl.uniform1f(U.occ, o.occ ? 1 : 0);
+      gl.uniform1f(U.mir, o.mir ? 1 : 0); gl.uniform1f(U.lo, .32); gl.uniform1f(U.hi, .68); gl.uniform1f(U.sig, 28); gl.uniform1f(U.occ, o.occ ? 1 : 0);
       const h = o.harm;
       if (h && h.ok) { if (h.blurDirty) { up(4, T.B, h.blurC, false); h.blurDirty = false; } else { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.B); }
         gl.uniform3fv(U.hM, h.hM); gl.uniform3fv(U.hS, h.hS); gl.uniform3fv(U.cM, h.cM); gl.uniform3fv(U.cS, h.cS); gl.uniform1f(U.hK, o.hK); gl.uniform1f(U.wK, o.wK);
@@ -258,14 +230,6 @@ void main(){
       else { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.F); gl.uniform1f(U.hK, 0); gl.uniform1f(U.wK, 0); }
       gl.uniform1f(U.shK, o.shK || 0); gl.uniform2f(U.shD, o.shD ? o.shD[0] : 0, o.shD ? o.shD[1] : 0);
       gl.uniform1f(U.cSat, o.sat ?? 1); gl.uniform1f(U.hz, o.haze || 0); const hc = o.hazeC; gl.uniform3f(U.hzC, hc ? hc.r : 1, hc ? hc.g : 1, hc ? hc.b : 1);
-      gl.uniform1f(U.fx, o.fx || 0);
-      if (o.fx) { // shrink her in two steps → a cheap wide blur
-        const k = 96 / Math.max(S.W, S.H), gw = Math.max(8, Math.round(S.W * k)), gh = Math.max(8, Math.round(S.H * k));
-        if (g2.width !== gw || g2.height !== gh) { g1.width = gw * 3; g1.height = gh * 3; g2.width = gw; g2.height = gh; }
-        x1.clearRect(0, 0, g1.width, g1.height); x1.drawImage(o.char, 0, 0, g1.width, g1.height);
-        x2.clearRect(0, 0, gw, gh); x2.drawImage(g1, 0, 0, gw, gh);
-        up(5, T.G, g2, true); gl.uniform2f(U.gpx, 1 / gw, 1 / gh);
-      } else { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, T.F); }
       const lk = o.look; gl.uniform1f(U.lk, lk ? 1 : 0); if (lk) { gl.uniform4fv(U.lA, lk.a); gl.uniform4fv(U.lB, lk.b); }
       gl.drawArrays(gl.TRIANGLES, 0, 6); return c;
     },
@@ -409,7 +373,7 @@ const modelReady = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(
     if (o.isMesh) { o.frustumCulled = false; if (/Eye_/.test(o.material.name)) o.material.roughness = .06; }
     if (o.isBone) { bones[o.name] = o; rest[o.name] = o.quaternion.clone(); }
   });
-  rig.add(model); applyLook(model); initRig(); initFace(); bones.Head.scale.setScalar(HEAD_K);
+  rig.add(model); initRig(); initFace();
 });
 
 // --- bone helpers (directions in model space: +x = character's left = image right, +y up, +z toward camera)
@@ -418,11 +382,9 @@ const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3();
 const _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const FING = ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'];
 const curlAx = {}, spreadAx = {}, palmAx = {};
-const faceAx = new THREE.Vector3(0, 0, 1); // which way the face points, in the head bone's own axes
 function initRig() {
   model.updateMatrixWorld(true);
   const mq = model.getWorldQuaternion(new THREE.Quaternion()).invert();
-  faceAx.set(0, 0, 1).applyQuaternion(bones.Head.getWorldQuaternion(new THREE.Quaternion()).premultiply(mq).invert());
   const local = (name, w) => { const q = bones[name].getWorldQuaternion(new THREE.Quaternion()).premultiply(mq).invert(); return w.clone().applyQuaternion(q); };
   for (const side of ['Left', 'Right']) {
     palmAx[side] = local(side + 'Hand', new V3(0, 0, 1));
@@ -489,17 +451,10 @@ const sideName = (sgn) => (sgn > 0 ? 'Left' : 'Right'); // +x = character's left
 function relaxedArm(side) { const sg = side === 'Left' ? 1 : -1; aim(side + 'Arm', side + 'ForeArm', [.22 * sg, -1, .08]); aim(side + 'ForeArm', side + 'Hand', [.12 * sg, -1, .18]); twist(side + 'ForeArm', side + 'Hand', 1.2 * sg); handShape(side, 'rest'); }
 function peaceArm(side) {
   const o = side === 'Left' ? 1 : -1;
-  ik(side, headW([o * .17 * HEAD_K, -.04, .1]), toWorldDir([o, -1.1, -.2]).clone());
+  ik(side, headW([o * .17, -.04, .1]), toWorldDir([o, -1.1, -.2]).clone());
   palmTo(side, toWorldDir([0, 0, 1]).clone());
   aim(side + 'Hand', side + 'HandMiddle1', [o * .05, 1, .12]);
   handShape(side, 'peace');
-}
-function hipArm(side) { // palm on the hip, fingers draped over the front of the waistband, clear of the shorts
-  const o = side === 'Left' ? 1 : -1;
-  ik(side, rig.localToWorld(new V3(o * .157, .72, 0)), toWorldDir([o, 0, -.35]).clone());
-  palmTo(side, toWorldDir([-o, -.1, -.2]).clone());
-  aim(side + 'Hand', side + 'HandMiddle1', [-o * .3, -.7, .6]);
-  handShape(side, 'soft');
 }
 function hugArm(side) {
   const o = side === 'Left' ? 1 : -1; let T = PL.hugT;
@@ -527,7 +482,7 @@ function applyPoseRaw(name, t, outerSg, tilt) {
   else if (name === 'hug') { hugArm(inner); aim(outer + 'Arm', outer + 'ForeArm', [outerSg, .35, .15]); aim(outer + 'ForeArm', outer + 'Hand', [outerSg * .25, 1, .15]); }
   else if (name === 'hugpeace') { hugArm(inner); peaceArm(outer); }
   else if (name === 'cheer') { aim('LeftArm', 'LeftForeArm', [.55, 1, .05]); aim('LeftForeArm', 'LeftHand', [.25, 1, .05]); aim('RightArm', 'RightForeArm', [-.55, 1, .05]); aim('RightForeArm', 'RightHand', [-.25, 1, .05]); handShape('Left', 'peace'); handShape('Right', 'peace'); }
-  else if (name === 'hips') { hipArm('Left'); hipArm('Right'); }
+  else if (name === 'hips') { aim('LeftArm', 'LeftForeArm', [.7, -.75, -.05]); aim('LeftForeArm', 'LeftHand', [-.55, -.55, .35]); aim('RightArm', 'RightForeArm', [-.7, -.75, -.05]); aim('RightForeArm', 'RightHand', [.55, -.55, .35]); handShape('Left', 'rest'); handShape('Right', 'rest'); }
   else if (name === 'mirror') {
     let L = null, R = null;
     if (S.lm) { const a = armFromLm(11, 13, 15), b = armFromLm(12, 14, 16), aRight = S.lm[11].x > S.lm[12].x; L = aRight ? a : b; R = aRight ? b : a; }
@@ -535,20 +490,6 @@ function applyPoseRaw(name, t, outerSg, tilt) {
     if (R) { aim('RightArm', 'RightForeArm', R[0]); aim('RightForeArm', 'RightHand', R[1]); handShape('Right', 'soft'); } else relaxedArm('Right');
   }
 }
-// wherever she stands or is dragged to, her face points at the lens: the neck takes a third of the turn, the head the rest
-const _f = new V3(), _g = new V3();
-function faceCamera() {
-  if (S.mode === 'idle') return;
-  for (const [name, part] of [['Neck', .35], ['Head', 1]]) {
-    if (!bones[name]) continue;
-    bones.Head.getWorldPosition(_g); _g.subVectors(camera.position, _g).normalize();
-    _f.copy(faceAx).applyQuaternion(bones.Head.getWorldQuaternion(_q0));
-    _q1.setFromUnitVectors(_f, _g); if (part < 1) _q1.slerp(_q0.identity(), 1 - part);
-    applyWorldDelta(bones[name], _q1);
-  }
-  const bow = HEAD_BOW[curMood()]; if (bow) rotM('Head', [1, 0, 0], bow); // the feeling stays in the head, the eyes stay on you
-}
-const HEAD_BOW = { sad: .1, tired: .07, angry: .06 };
 const BLEND = []; let QA = null, QB = null;
 function snap() { const o = {}; for (const k in bones) o[k] = bones[k].quaternion.clone(); return o; }
 function applyPose(t, side, tilt, blend) {
@@ -559,7 +500,6 @@ function applyPose(t, side, tilt, blend) {
   if (blend < 1) { applyPoseRaw('relaxed', t, outerSg, 0); QA = snap(); }
   applyPoseRaw(name, t, outerSg, tilt);
   if (blend < 1) { const e = blend * blend * (3 - 2 * blend); for (const k in bones) bones[k].quaternion.slerpQuaternions(QA[k], bones[k].quaternion.clone(), e); model.updateMatrixWorld(true); }
-  faceCamera();
   if (!REDUCED) {
     if (name === 'wave' || name === 'hug') { const sg = name === 'wave' ? outerSg : outerSg; rotM(sideName(sg) + 'ForeArm', [0, 0, 1], sg * Math.sin(t * 2 * Math.PI * 1.5) * .38 * blend); }
     rotM('Head', [0, 0, 1], Math.sin(t * 1.3) * .02); rotM('Spine1', [1, 0, 0], Math.sin(t * 2.2) * .012);
@@ -660,6 +600,72 @@ function moodBody(t) { // posture that goes with the feeling
 }
 
 // ---------------- placement: body points → metres → 3D position ----------------
+// ---------------- AR floor: tilt sensor gives the ground plane, your feet give its scale, a tap picks her spot ----------------
+// The browser has no ARKit/ARCore plane scan (Safari has no WebXR), so: the phone's orientation tells us which way is down,
+// the camera is assumed ~1.4 m above the ground until someone's feet are in view — then the height is measured from them.
+const FLR = { ok: false, perm: null, sim: false, lastEv: 0, q: new THREE.Quaternion(), h: 1.4, hCal: false, pin: null, pinT: 0, frozen: null, up: new THREE.Vector3(0, 1, 0), seenT: 0, told: false, hit: false };
+const _zee = new THREE.Vector3(0, 0, 1), _eul = new THREE.Euler(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qx = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), _qflip = new THREE.Quaternion(0, 1, 0, 0);
+const _fd = new THREE.Vector3(), _fc = new THREE.Vector3(), _fu = new THREE.Vector3(), _fy = new THREE.Vector3(0, 1, 0);
+function setOrient(alpha, beta, gamma, instant) { // degrees, as the deviceorientation event gives them
+  const R = Math.PI / 180, so = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * R;
+  _eul.set(beta * R, alpha * R, -gamma * R, 'YXZ'); _qa.setFromEuler(_eul).multiply(_qx).multiply(_qb.setFromAxisAngle(_zee, -so)); // rear camera → world (Y up)
+  if (S.facing === 'user') _qa.multiply(_qflip);                                                                              // the front camera looks the other way
+  if (instant || !FLR.ok) FLR.q.copy(_qa); else FLR.q.slerp(_qa, .35);
+  FLR.ok = true; FLR.lastEv = performance.now();
+}
+function onOrient(e) { if (e.beta == null || e.gamma == null || FLR.sim) return; setOrient(e.alpha || 0, e.beta, e.gamma); }
+let orientOn = false;
+function listenOrient() { if (orientOn) return; orientOn = true; addEventListener('deviceorientation', onOrient); }
+function askMotion() { // must run inside the tap that opens the camera (iOS asks for permission)
+  if (FLR.perm) return;
+  try { const D = window.DeviceOrientationEvent; if (!D) { FLR.perm = 'none'; return; }
+    if (typeof D.requestPermission === 'function') { FLR.perm = 'asking'; D.requestPermission().then((r) => { FLR.perm = r; if (r === 'granted') listenOrient(); }).catch(() => { FLR.perm = null; }); }
+    else { FLR.perm = 'granted'; listenOrient(); } } catch { FLR.perm = 'none'; }
+}
+const flrQ = () => (S.mode === 'photo' && FLR.frozen ? FLR.frozen.q : FLR.q), flrMir = () => (S.mode === 'photo' && FLR.frozen ? FLR.frozen.mir : S.mirror);
+const floorOn = () => S.floor !== false && FLR.ok && (S.mode === 'live' ? FLR.sim || performance.now() - FLR.lastEv < 1500 : S.mode === 'photo' && !!FLR.frozen);
+const focal = () => .6 * Math.hypot(S.W, S.H);
+function pxToFloor(px, py, maxD = 9) { // picture pixel → point on the ground (world, camera at the origin, ground at y = −h)
+  const f = focal(), x = flrMir() ? S.W - px : px;
+  _fd.set((x - S.W / 2) / f, -(py - S.H / 2) / f, -1).applyQuaternion(flrQ());
+  if (_fd.y > -.03) return null; const t = -FLR.h / _fd.y, P = _fd.clone().multiplyScalar(t);
+  return Math.hypot(P.x, P.z) > maxD ? null : P;
+}
+function worldToCam(P, o) { o.copy(P).applyQuaternion(_qi.copy(flrQ()).invert()); if (flrMir()) o.x = -o.x; return o; } // into the (mirrored) picture's camera space
+function camToWorld(c, o) { o.copy(c); if (flrMir()) o.x = -o.x; return o.applyQuaternion(flrQ()); }
+const camToPx = (c) => (c.z > -.12 ? null : { x: S.W / 2 - c.x * focal() / c.z, y: S.H / 2 + c.y * focal() / c.z });
+const pinWorld = (o) => o.set(FLR.pin.x * FLR.h, -FLR.h, FLR.pin.z * FLR.h); // stored per metre of camera height, so it stays put on screen while the height is refined
+function setPin(P) { FLR.pin = P ? { x: P.x / FLR.h, z: P.z / FLR.h } : null; FLR.pinT = performance.now(); PL.switchT0 = FLR.pinT; poseT0 = FLR.pinT; if (P) snd('hello'); updateUI(); dirty = true; }
+function drawFloor() { // live preview only — never part of the photo
+  const now = performance.now(), W = S.W, H = S.H, u = Math.min(W, H) / 100, x = octx, h = FLR.h;
+  const selfieCam = S.facing === 'user' && PL.modeLock === 'selfie'; // arm's-length selfie: no floor business
+  const fade = FLR.pin ? Math.min(1, Math.max(0, 1 - (now - FLR.pinT - 1600) / 800)) : selfieCam ? 0 : 1; // once she is placed the grid gets out of the way
+  const P = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const seg = (ax, az, bx, bz) => { // one ground segment → screen, clipped at the lens
+    worldToCam(P.set(ax, -h, az), a); worldToCam(P.set(bx, -h, bz), b); const zn = -.15;
+    if (a.z > zn && b.z > zn) return; if (a.z > zn) a.lerp(b, (a.z - zn) / (a.z - b.z)); else if (b.z > zn) b.lerp(a, (b.z - zn) / (b.z - a.z));
+    const p = camToPx(a), q = camToPx(b); if (!p || !q) return; x.moveTo(p.x, p.y); x.lineTo(q.x, q.y);
+  };
+  const ringAt = (cx, cz, r) => { x.beginPath(); for (let i = 0; i <= 28; i++) { const t = i / 28 * 6.2832, c = worldToCam(P.set(cx + Math.cos(t) * r, -h, cz + Math.sin(t) * r), a); if (c.z > -.15) continue; const p = camToPx(c); i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); } };
+  x.save(); x.lineCap = 'round';
+  if (fade > 0) {
+    for (const [r0, r1, al] of [[0, 2, .75], [2, 4, .48], [4, 6.5, .24]]) { // 0.5 m squares, fainter with distance
+      x.beginPath();
+      for (let k = -13; k <= 13; k++) { const c = k * .5, m = Math.abs(c); if (m > r1) continue;
+        const lo = m > r0 ? 0 : Math.sqrt(r0 * r0 - c * c), hi = Math.sqrt(r1 * r1 - c * c);
+        for (const sg of [-1, 1]) { if (lo === 0 && sg === 1) { seg(c, -hi, c, hi); seg(-hi, c, hi, c); break; } seg(c, sg * lo, c, sg * hi); seg(sg * lo, c, sg * hi, c); } }
+      x.strokeStyle = `rgba(255,255,255,${al * fade})`; x.lineWidth = Math.max(1.5, .28 * u); x.stroke();
+    }
+  }
+  const aim = pxToFloor(W / 2, H * .64, 6); FLR.hit = !!aim;
+  if (!FLR.pin && aim && fade > 0) { // aiming ring: this is where a tap in the middle would put her
+    ringAt(aim.x, aim.z, .28); x.strokeStyle = 'rgba(201,162,74,.95)'; x.lineWidth = Math.max(2, .5 * u); x.stroke();
+    ringAt(aim.x, aim.z, .05); x.fillStyle = 'rgba(201,162,74,.95)'; x.fill();
+  }
+  if (FLR.pin && fade > 0) { const w = pinWorld(_fc); ringAt(w.x, w.z, .3 + .1 * Math.min(1, (now - FLR.pinT) / 300)); x.strokeStyle = `rgba(201,162,74,${fade})`; x.lineWidth = Math.max(2.5, .6 * u); x.stroke(); }
+  x.restore();
+  if (aim && !FLR.pin && !FLR.told && !selfieCam) { if (!FLR.seenT) FLR.seenT = now; else if (now - FLR.seenT > 700) { FLR.told = true; setHud(`เจอพื้นแล้ว · แตะพื้นตรงที่อยากให้น้องยืน`); } } else if (!aim) FLR.seenT = 0;
+}
 function metrics() {
   if (!S.lm) return null;
   const W = S.W, H = S.H, lm = S.lm;
@@ -690,34 +696,16 @@ function metrics() {
   const shY = sh ? mid(P(11), P(12)).y : lmVis(11) ? P(11).y : lmVis(12) ? P(12).y : lmVis(0) ? P(0).y + .25 * ppm : null;
   const head = ears ? mid(P(7), P(8)) : lmVis(0) ? P(0) : null;          // centre of the head
   const neck = sh ? { x: mid(P(11), P(12)).x, y: mid(P(11), P(12)).y - .07 * ppm } : head ? { x: head.x, y: head.y + .16 * ppm } : null;
-  // where you stand: middle of head + shoulders, so an arm stretched out to hold the phone, or one shoulder outside the frame, does not count
-  const shX = sh ? (P(11).x + P(12).x) / 2 : null, cx = shX != null && head ? (shX + head.x) / 2 : shX ?? (head ? head.x : (minX + maxX) / 2);
-  const span = shY == null ? 0 : Math.max(0, (H - shY) / ppm);           // metres of you that fit below your shoulders
-  return { ppm, floorY, feetIn, minX, maxX, shR, shL, shY, head, neck, cx, span, est: est.length };
+  return { ppm, floorY, feetIn, minX, maxX, shR, shL, shY, head, neck, est: est.length };
 }
-const PL = { X: 0, Y: 0, D: 3, yaw: 0, tilt: 0, side: 'right', init: false, mode: 'side', D0: 0, hugT: null, reveal: false, revealBone: null, behind: false, alpha: 1, revealA: 0, modeLock: null, modeCand: null, modeT: 0, sideLock: null, sideCand: null, sideT: 0, keepLocks: false, lightX: -.6, lightY: .5, lastT: 0, dist: 0, distT: 0, span: 0, switchT0: -1e9, prevMode: null };
+const PL = { X: 0, Y: 0, D: 3, yaw: 0, tilt: 0, side: 'right', init: false, mode: 'side', D0: 0, hugT: null, reveal: false, revealBone: null, behind: false, alpha: 1, revealA: 0, modeLock: null, modeCand: null, modeT: 0, sideLock: null, sideCand: null, sideT: 0, keepLocks: false, lightX: -.6, lightY: .5, lastT: 0, dist: 0, distT: 0, switchT0: -1e9, prevMode: null };
 const PF = { x: new OneEuro(.9, 1.2), y: new OneEuro(.9, 1.2), d: new OneEuro(.6, .8), yaw: new OneEuro(.8, .5) };
-const resetLocks = () => { PL.modeLock = PL.modeCand = PL.sideLock = PL.sideCand = null; PL.keepLocks = false; PL.dist = 0; PL.span = 0; };
-// framing follows what the picture shows of you: head + chest → selfie, down to the waist/thighs → half body, down to the feet → full body ('side')
-// each pair is [go up, come back down] in metres of body below the shoulders, so it never flip-flops at the border
-const HALF_AT = [.52, .4], FULL_AT = [1.2, 1.05], MODE_HOLD = 700, SIDE_HOLD = 700;
-const framing = (m, span, cur) => {
-  if (m.feetIn || span > (cur === 'side' ? FULL_AT[1] : FULL_AT[0])) return 'side';
-  return span > (cur && cur !== 'selfie' ? HALF_AT[1] : HALF_AT[0]) ? 'half' : 'selfie';
-};
+const resetLocks = () => { PL.modeLock = PL.modeCand = PL.sideLock = PL.sideCand = null; PL.keepLocks = false; PL.dist = 0; };
+// distance lock: closer than SELFIE_IN → selfie, farther than FULL_OUT → full body, in between keep what we have
+const SELFIE_IN = 1.25, FULL_OUT = 1.6, MODE_HOLD = 700;
 let enterT0 = -1e9, poseT0 = -1e9, present = false, lastSeen = 0;
 const startEnter = () => { enterT0 = performance.now(); if (S.mode === 'live') snd('hello'); };
 const hugging = () => S.pose === 'hug' || S.pose === 'hugpeace';
-// preview only: a straight-on portrait. The camera sits level with her face, far away with a long lens, so nothing is distorted
-// (aim = height it looks at, dist = metres away for a 1x character, both tuned so feet sit at FOOT_V and hair clears the top)
-const IDLE_CAM = { pitch: .115, aim: .67, dist: 3.4, turn: 0, zoom: 2.3 }, FOOT_V = .84;
-function aimCamera() {
-  const z = S.mode === 'idle' ? IDLE_CAM.zoom : 1; if (camera.zoom !== z) { camera.zoom = z; camera.updateProjectionMatrix(); }
-  if (S.mode !== 'idle') { camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0); return; }
-  const c = IDLE_CAM, s = S.size, p = rig.position;
-  camera.position.set(p.x, p.y + (c.aim + c.dist * Math.sin(c.pitch)) * s, p.z + c.dist * Math.cos(c.pitch) * s);
-  camera.rotation.set(-c.pitch, 0, 0);
-}
 function place(smooth) {
   const W = S.W, H = S.H, f = .6 * Math.hypot(W, H), s = S.size, now = performance.now();
   camera.fov = 2 * Math.atan(H / 2 / f) * 180 / Math.PI; camera.aspect = W / H; camera.updateProjectionMatrix();
@@ -735,28 +723,27 @@ function place(smooth) {
     }
     const ppmE = f / D0, Yf = -(m.floorY - H / 2) / ppmE;
     const entering = now - enterT0 < 900, live = S.mode === 'live';
-    // side: always opposite you. You left of centre → she is on the right, and the other way round (dead centre: the roomier side)
-    const off = (m.cx - W / 2) / W, roomL = m.minX, roomR = W - m.maxX;
-    const wantSide = S.side !== 'auto' ? S.side : Math.abs(off) > .02 ? (off < 0 ? 'right' : 'left') : (roomL > roomR ? 'left' : 'right');
+    // side: pick the roomier side once, switch only if the other side is much roomier for >1.2 s
+    const roomL = m.minX, roomR = W - m.maxX, wantSide = S.side !== 'auto' ? S.side : (roomL > roomR ? 'left' : 'right');
     if (S.side === 'auto' && (live || PL.keepLocks)) {
       if (!PL.sideLock) PL.sideLock = wantSide;
-      else if (live && wantSide !== PL.sideLock && Math.abs(off) > .05) { // clearly past the middle, and for a moment
-        if (PL.sideCand !== wantSide) { PL.sideCand = wantSide; PL.sideT = now; } else if (now - PL.sideT > SIDE_HOLD) PL.sideLock = wantSide;
+      else if (live && wantSide !== PL.sideLock && (wantSide === 'left' ? roomL / Math.max(roomR, 1) : roomR / Math.max(roomL, 1)) > 1.6) {
+        if (PL.sideCand !== wantSide) { PL.sideCand = wantSide; PL.sideT = now; } else if (now - PL.sideT > 1200) PL.sideLock = wantSide;
       } else PL.sideCand = PL.sideLock;
       side = PL.sideLock;
     } else side = wantSide;
     const dir = side === 'right' ? 1 : -1;
-    // mode follows how much of you is in the frame (smoothed), with a dead band + hold so it never flip-flops
-    if (live || !PL.dist) { const dts = Math.min(.25, Math.max(0, now - (PL.distT || now)) / 1000); PL.dist = PL.dist ? Math.exp(Math.log(PL.dist) + (Math.log(D0) - Math.log(PL.dist)) * Math.min(1, dts * 2.5)) : D0; PL.span = PL.span ? PL.span + (m.span - PL.span) * Math.min(1, dts * 4) : m.span; PL.distT = now; }
-    const byFrame = framing(m, live ? PL.span : m.span, live ? PL.modeLock : null);
-    let want = S.place !== 'auto' ? S.place : byFrame;
+    // mode follows how far you are from the camera (smoothed), with a dead band + hold so it never flip-flops
+    if (live || !PL.dist) { const dts = Math.min(.25, Math.max(0, now - (PL.distT || now)) / 1000); PL.dist = PL.dist ? Math.exp(Math.log(PL.dist) + (Math.log(D0) - Math.log(PL.dist)) * Math.min(1, dts * 2.5)) : D0; PL.distT = now; }
+    const byDist = PL.modeLock === 'selfie' ? (PL.dist > FULL_OUT ? 'side' : 'selfie') : PL.modeLock === 'side' ? (PL.dist < SELFIE_IN ? 'selfie' : 'side') : (PL.dist < (SELFIE_IN + FULL_OUT) / 2 ? 'selfie' : 'side');
+    let want = S.place !== 'auto' ? S.place : byDist;
     if (S.place === 'auto' && (live || PL.keepLocks)) {
       if (!PL.modeLock) { PL.modeLock = want; PL.modeCand = want; PL.modeT = now; }
       else if (live && want !== PL.modeLock) { if (PL.modeCand !== want) { PL.modeCand = want; PL.modeT = now; } else if (now - PL.modeT > MODE_HOLD) PL.modeLock = want; }
       else PL.modeCand = PL.modeLock;
       mode = PL.modeLock;
     } else mode = want;
-    if ((mode === 'selfie' || mode === 'half') && !m.head) mode = 'side';
+    if (mode === 'selfie' && !m.head) mode = 'side';
     if (mode === 'selfie') {
       // head next to your head, a little behind you — like squeezing into a selfie
       // if your face is centred there is little room: she steps further back (smaller) so her head stays in frame
@@ -769,24 +756,12 @@ function place(smooth) {
       const edge = side === 'right' ? (m.shR ? m.shR.x : m.maxX) : (m.shL ? m.shL.x : m.minX);
       X = (edge - W / 2) * D / f + dir * .14 * s; Y = Yf;
     } else {
-      // half body / full body: shoulder to shoulder with you, as deep in the scene as you
-      const hug = hugging(), half = mode === 'half', cx = half ? m.head.x : m.cx;
-      const sh = side === 'right' ? m.shR : m.shL, edge = sh ? sh.x + dir * .06 * m.ppm : side === 'right' ? m.maxX : m.minX;
-      const near = .13 + .17 * s, arm = .2 * s; // closest she may stand to your middle, and her own half width
-      D = hug || half ? D0 + .12 : Math.max(D0, 1);
-      // not enough room on that side → one step back (smaller), never out of the frame
-      const avail = Math.max(side === 'right' ? .97 * W - cx : cx - .03 * W, .12 * W);
-      D = Math.min(Math.max(D, (near + arm) * f / avail), D + .9);
-      const c = (cx - W / 2) * D / f, want = (edge - W / 2) * D / f + dir * (hug ? .02 + .16 * s : .12 + .2 * s);
-      X = c + dir * Math.max(near, Math.min((want - c) * dir, avail * D / f - arm));
-      if (half) { // cut by the frame around the thighs like you are, head never above yours, and never lower than standing on your floor
-        const hy = toW(m.head.x, m.head.y, D).y, bottom = -(H / 2) * D / f;
-        const high = Math.min(hy - .1 - 1.08 * s, bottom - .03), low = Math.max(Math.min(high, bottom - .4 * s), Math.min(Yf, bottom - .03));
-        const clear = Math.min(1, Math.max(0, ((X - c) * dir - near) / (.05 + .03 * s))); // squeezed in behind your shoulder → up beside your head, so her face is not hidden
-        Y = high + (low - high) * clear;
-      } else Y = Yf;
+      const hug = hugging();
+      D = hug ? D0 + .12 : Math.max(D0, 1);
+      const edge = side === 'right' ? m.maxX : m.minX;
+      X = (edge - W / 2) * D / f + dir * (hug ? .02 + .16 * s : .12 + .2 * s); Y = Yf;
     }
-    if (mode !== 'selfie' && mode !== 'half' && !m.feetIn && m.shY != null) {
+    if (mode !== 'selfie' && !m.feetIn && m.shY != null) {
       const headTop = H / 2 - (Y + CHAR_H * s) * f / D, target = m.shY - (mode === 'peek' ? .3 : .06) * m.ppm;
       if (headTop > target) Y += (headTop - target) * D / f;
     }
@@ -800,6 +775,16 @@ function place(smooth) {
       PL.hugT = toW(nearSh.x * .4 + hp.x * .6 - dir * .05 * m.ppm, nearSh.y * .4 + hp.y * .6, D0 + .08); PL.reveal = false;
     } else if (m.neck) { PL.hugT = toW(m.neck.x - dir * .04 * m.ppm, m.neck.y, D0 + .07); PL.reveal = false; }
   } else { const ppm = H * .62 / (CHAR_H * s); D = f / ppm; side = S.side === 'left' ? 'left' : 'right'; X = ((side === 'right' ? .74 : .26) * W - W / 2) / ppm; Y = -(H * .97 - H / 2) / ppm; }
+  const flr = S.mode !== 'idle' && floorOn();
+  if (flr && m && m.feetIn && S.mode === 'live' && D0) { // someone's feet are on the ground: measure how high the camera really is
+    const hy = -camToWorld(toW((m.minX + m.maxX) / 2, m.floorY, D0), _fc).y;
+    FLR.lastHy = hy;
+    if (hy > .35 && hy < 2.4) { FLR.h += (hy - FLR.h) * (FLR.hCal ? .06 : .6); FLR.hCal = true; }
+  }
+  if (flr && FLR.pin) { // she stands on the spot you tapped, whoever is or isn't in the picture
+    const c = worldToCam(pinWorld(_fc), _fc);
+    if (c.z < -.3) { X = c.x; Y = c.y; D = -c.z; mode = 'pin'; PL.hugT = null; PL.reveal = false; side = m ? (X > ((m.minX + m.maxX) / 2 - W / 2) * D0 / f ? 'right' : 'left') : (X >= 0 ? 'right' : 'left'); }
+  }
   X += S.drag.x * D / f; Y -= S.drag.y * D / f;
   // slide in from the edge of the frame, with two little hops
   const k = Math.min(1, (now - enterT0) / (REDUCED ? 1 : 900));
@@ -807,11 +792,8 @@ function place(smooth) {
     const e = 1 - Math.pow(1 - k, 3), edgeX = (side === 'right' ? 1 : -1) * ((W / 2) * D / f + .5 * s);
     X = edgeX + (X - edgeX) * e; Y += Math.abs(Math.sin(k * Math.PI * 2)) * .07 * s * (1 - k);
   }
-  // body angled in toward the middle of the picture. Next to you: by the side she is on. Alone or dragged: by where she stands now (0 in the middle)
-  const sideK = side === 'right' ? 1 : -1, spotK = Math.max(-1, Math.min(1, X * f / D / (W * .3)));
-  const moved = !m ? 1 : Math.min(1, Math.hypot(S.drag.x, S.drag.y) / (W * .08)), inK = sideK + (spotK - sideK) * moved;
-  const turn = mode === 'idle' ? IDLE_CAM.turn : -.28 * inK * (mode === 'selfie' ? .7 : 1);
-  const yaw = Math.atan2(-X, D) + turn, tilt = mode === 'idle' ? 0 : inK * (mode === 'selfie' ? .16 : .1);
+  const turn = mode === 'idle' ? 0 : (side === 'right' ? -.28 : .28) * (mode === 'selfie' ? .7 : 1);
+  const yaw = Math.atan2(-X, D) + turn, tilt = mode === 'idle' ? .06 : (side === 'right' ? 1 : -1) * (mode === 'selfie' ? .16 : .1);
   const ts = now / 1000;
   if (PL.init && PL.prevMode && (mode !== PL.prevMode || side !== PL.side) && S.mode === 'live') { PL.switchT0 = now; poseT0 = now; }
   PL.prevMode = mode;
@@ -823,13 +805,19 @@ function place(smooth) {
   } else if (smooth && PL.init && k >= 1) { PL.X = PF.x.filter(X, ts); PL.Y = PF.y.filter(Y, ts); PL.D = Math.exp(PF.d.filter(Math.log(D), ts)); PL.yaw = PF.yaw.filter(yaw, ts); }
   else { PL.X = PF.x.reset(X, ts); PL.Y = PF.y.reset(Y, ts); PL.D = Math.exp(PF.d.reset(Math.log(D), ts)); PL.yaw = PF.yaw.reset(yaw, ts); }
   PL.tilt = tilt; PL.side = side; PL.mode = mode; PL.D0 = D0; PL.init = true; PL.behind = !!m && D > D0 + .03;
-  rig.position.set(PL.X, PL.Y, -PL.D); rig.rotation.y = PL.yaw; aimCamera();
-  const footV = H / 2 - PL.Y * f / PL.D; shadow.visible = mode === 'idle' || (footV < H * 1.01 && mode !== 'selfie');
+  rig.position.set(PL.X, PL.Y, -PL.D);
+  { // stand square on the ground: lean with the measured "up" (full body only; a selfie stays upright in the frame)
+    const tgt = _fu.set(0, 1, 0);
+    if (flr && mode !== 'selfie') { tgt.applyQuaternion(_qi.copy(flrQ()).invert()); if (flrMir()) tgt.x = -tgt.x; if (tgt.y < .82) tgt.set(tgt.x, 0, tgt.z).normalize().multiplyScalar(.5724).setY(.82); } // at most 35°
+    const g = smooth && PL.init ? Math.min(1, Math.max(.02, (ts - (PL.upT || ts)) * 7)) : 1; PL.upT = ts; FLR.up.lerp(tgt, g).normalize();
+    rig.quaternion.setFromUnitVectors(_fy, FLR.up).multiply(_qa.setFromAxisAngle(_fy, PL.yaw));
+  }
+  const footV = H / 2 - PL.Y * f / PL.D; shadow.visible = footV < H * 1.01 && mode !== 'selfie';
   const enterBlend = Math.min(1, Math.max(0, (now - enterT0 - 550) / 450)), poseBlend = Math.min(1, (now - poseT0) / 380);
   PL.blend = S.mode === 'idle' ? Math.min(1, poseBlend) : Math.min(enterBlend, poseBlend);
   // tracking lost: hold still for 1.2 s, then fade out gently (never blink)
   const dt = Math.min(.1, Math.max(0, ts - (PL.lastT || ts))); PL.lastT = ts;
-  const target = S.mode !== 'live' ? 1 : (present && now - lastSeen < 2000 ? 1 : 0);
+  const target = S.mode !== 'live' ? 1 : ((present && now - lastSeen < 2000) || mode === 'pin' ? 1 : 0);
   PL.alpha = S.mode !== 'live' ? 1 : PL.alpha + (target - PL.alpha) * Math.min(1, dt * (target > PL.alpha ? 6 : 2.5));
   PL.visible = PL.alpha > .01;
   return f;
@@ -877,15 +865,13 @@ function setSize(w, h) {
 }
 function drawIdleBackdrop() {
   setSize(900, 1200); const x = fctx, W = 900, H = 1200;
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#d8d0cd'); g.addColorStop(.6, '#ddd5d1'); g.addColorStop(.74, '#d3c9c4'); g.addColorStop(1, '#c2b5ae'); // plain studio wall and floor
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#f4efe4'); g.addColorStop(.62, '#e7dcc6'); g.addColorStop(.62, '#d9cbb0'); g.addColorStop(1, '#c7b692');
   x.fillStyle = g; x.fillRect(0, 0, W, H);
-  const y0 = H * FOOT_V - 34, sq = 30; // finish line under her feet
+  x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 4;
+  for (let i = -4; i <= 4; i++) { x.beginPath(); x.moveTo(W / 2 + i * 60, H * .62); x.lineTo(W / 2 + i * 300, H); x.stroke(); }
+  const y0 = H * .9 - 26, sq = 26; // finish line under her feet
   for (let r = 0; r < 2; r++) for (let i = 0; i < W / sq; i++) { x.fillStyle = (i + r) % 2 ? '#151413' : '#fbfaf7'; x.fillRect(i * sq, y0 + r * sq, sq, sq); }
-  x.fillStyle = '#c9a24a'; x.font = '700 120px Kanit, sans-serif'; x.textAlign = 'center'; x.globalAlpha = .4; x.fillText('FINISH', W / 2, H * .115); x.globalAlpha = 1;
-  // a gentle vignette
-  const d = x.createRadialGradient(W / 2, H * .46, 60, W / 2, H * .5, H * .68);
-  d.addColorStop(0, '#ffffff'); d.addColorStop(.5, '#f6f1ef'); d.addColorStop(1, '#cfc4c0');
-  x.globalCompositeOperation = 'multiply'; x.fillStyle = d; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over';
+  x.fillStyle = '#c9a24a'; x.font = '700 120px Kanit, sans-serif'; x.textAlign = 'center'; x.globalAlpha = .22; x.fillText('FINISH', W / 2, H * .2); x.globalAlpha = 1;
 }
 
 // ---------------- MediaPipe Pose ----------------
@@ -933,14 +919,13 @@ async function usePhoto(file) {
   try { await img.decode(); } catch { setHud('เปิดไฟล์รูปนี้ไม่ได้ ลองรูป JPG หรือ PNG'); return; }
   const sc = Math.min(1, STILL_MAX / Math.max(img.naturalWidth, img.naturalHeight)); stillKind = 'native';
   setSize(img.naturalWidth * sc, img.naturalHeight * sc); sctx.drawImage(img, 0, 0, S.W, S.H); URL.revokeObjectURL(url); enhanceStill();
-  S.mode = 'photo'; S.mirror = false; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks();
+  S.mode = 'photo'; S.mirror = false; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); FLR.pin = null; FLR.frozen = null;
   S.shotFront = false; measureNoise(); harmDirty = true; estimateLight(true); updateUI(); await modelReady;
   if (!loading) setHud('กำลังหาตัวคนในรูป…');
   const r = await detectStill(frame); loading = false;
   takeResults(r, false); afterDetect(); estimateLight(true); startEnter(); harmDirty = true; dirty = true;
 }
 function afterDetect() {
-  S.m = metrics();
   if (S.lm) { const n = S.lm.filter((p) => (p.visibility ?? 1) > .55).length; setHud(`เจอคนในรูป · เห็นชัด ${n}/33 จุด`); }
   else setHud('ไม่เจอคนในรูป — ลากน้องไปวางเองได้');
   estimateLight(true); setHud2([S.m ? `1 ม. ≈ ${Math.round(S.m.ppm)} px` : '', lightText()].filter(Boolean).join(' · '));
@@ -955,7 +940,7 @@ async function startLive() {
   try { await video.play(); } catch { setHud('แตะหน้าจออีกครั้งเพื่อเริ่มกล้อง'); }
   await tuneCamera();
   const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, LIVE_MAX / Math.max(vw, vh));
-  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0;
+  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; FLR.hCal = false; FLR.h = 1.4; FLR.told = false; FLR.seenT = 0; if (!FLR.sim) FLR.ok = false;
   present = false; updateUI(); await modelReady; setHud('กำลังเตรียมตัวจับร่างกาย…');
   await ensurePose(true); loading = false; setHud('หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา'); liveLoop();
 }
@@ -981,7 +966,6 @@ async function liveLoop() {
   requestAnimationFrame(liveLoop);
 }
 let liveN = 0;
-const MODE_TH = { selfie: 'เซลฟี่', half: 'ครึ่งตัว', side: 'เต็มตัว', peek: 'โผล่หลังไหล่' };
 function onLive(r) {
   if (S.mode !== 'live') return;
   takeResults(r, S.mirror, true);
@@ -989,7 +973,7 @@ function onLive(r) {
   if (found) { if (!present) { present = true; if (now - lastSeen > 8000 || !lastSeen) { STATS.entrances++; startEnter(); } } lastSeen = now; }
   else { STATS.lost++; if (present && now - lastSeen > 4000) { present = false; S.lm = null; S.hasMask = false; TRK.reset(); PL.init = false; } if (now - lastSeen > 8000) resetLocks(); }
   if (++liveN % 10 === 0) estimateLight();
-  if (liveN % 5 === 0) setHud2(`${found ? (MODE_TH[PL.mode] || 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}`);
+  if (liveN % 5 === 0) setHud2(`${found ? (PL.modeLock === 'selfie' ? 'เซลฟี่' : PL.modeLock === 'side' ? 'เต็มตัว' : 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}${floorOn() ? ` · พื้น: กล้องสูง ${FLR.h.toFixed(2)} ม.${FLR.hCal ? ' (วัดจากเท้า)' : ''}${FLR.pin ? ' · ปักจุดแล้ว' : ''}` : ''}`);
 }
 function grabVideo() {
   const vw = video.videoWidth, vh = video.videoHeight; // phone rotated → follow the new aspect
@@ -1071,7 +1055,7 @@ async function boostResolution(tr) { // ask the sensor for its largest video siz
 let shooting = false, harmDirty = true;
 async function shoot() { // instant: the moment you press is the photo
   if (shooting || S.mode !== 'live') return; shooting = true; flash(); snd('shutter'); setTimeout(() => snd('yay'), 450); const tPress = performance.now();
-  const aspect = S.W / S.H, mir = S.mirror, roi = faceRoi();
+  const aspect = S.W / S.H, mir = S.mirror, roi = faceRoi(); FLR.frozen = floorOn() ? { q: FLR.q.clone(), mir } : null; // the photo keeps the ground exactly as it was measured
   const still = await bestFrame(3, roi, true, 90);   // this frame + up to two more within 90 ms, keep the sharpest
   let how = 'ถ่ายทันที';
   const sw = still.width, sh = still.height;
@@ -1159,11 +1143,11 @@ function draw(t) {
   const occ = S.hasMask && S.mode !== 'idle' && !!S.lm;          // you are always the front layer
   const blur = S.mode === 'idle' || !PL.D0 ? 0 : (Math.max(S.mode === 'photo' ? .7 : .35, Math.min(2.5, Math.max(0, (PL.D - PL.D0) / Math.max(PL.D0, .1) * 4))) + LRIG.cur.soft) * Math.max(1, Math.max(S.W, S.H) / 1400);
   const grain = S.mode === 'idle' ? 0 : S.mode === 'photo' && HARM.noise ? Math.max(.012, HARM.noise * 3.4) * (.85 + .15 * LRIG.cur.grain) : S.enh ? (.05 + .1 * (1 - Math.min(1, (S.lum ?? .5) / .6))) * .4 * LRIG.cur.grain : 0;
-  const look = S.mode === 'photo' ? LOOKS[S.look] || null : null, hK = (S.noHarm ? 0 : S.mode === 'photo' ? 1 : S.mode === 'live' ? .7 : 0) * (S.light === 'dim' ? .3 : 1); // a chosen dim light must stay dim
+  const look = S.mode === 'photo' ? LOOKS[S.look] || null : null, hK = S.noHarm ? 0 : S.mode === 'photo' ? 1 : S.mode === 'live' ? .7 : 0;
   let done = false;
   if (COMP.ok) {
     try {
-      octx.drawImage(COMP.draw({ frame, person: personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .3, look, fx: S.fx && rig.visible ? (S.mode === 'idle' ? 1 : .75) : 0, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() }), 0, 0);
+      octx.drawImage(COMP.draw({ frame, person: personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .3, look, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() }), 0, 0);
       done = true;
     } catch { done = false; }
   }
@@ -1177,6 +1161,7 @@ function draw(t) {
     }
   }
   if (ring && S.mode === 'live' && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
+  if (S.mode === 'live' && floorOn()) drawFloor(); else FLR.hit = false;
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
 }
@@ -1215,9 +1200,10 @@ async function share() {
 // ---------------- UI ----------------
 function updateUI() {
   const idle = S.mode === 'idle', live = S.mode === 'live', photo = S.mode === 'photo';
+  document.body.dataset.mode = S.mode;
   $('cta').hidden = !idle; $('bLive').hidden = !CAN_LIVE; $('bCam').classList.toggle('gold', !CAN_LIVE);
   $('bShot').hidden = !live; $('bFlip').hidden = !live; if ($('bNative')) $('bNative').hidden = !live;
-  $('bSave').hidden = !photo; $('bNew').hidden = idle; $('bReset').hidden = !photo;
+  $('bSave').hidden = !photo; $('bNew').hidden = idle; $('bReset').hidden = !(photo || (live && FLR.pin));
   $('bShare').hidden = !(photo && IS_TOP && navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
   stageEl.classList.toggle('edit', photo);
   dirty = true;
@@ -1237,9 +1223,9 @@ for (const [id, k] of [['tFollow', 'follow'], ['tPb', 'pb']]) if ($(id)) { $(id)
 for (const id of ['km', 'time']) $(id).addEventListener('input', () => setTimeout(moodNote, 0));
 for (const el of document.querySelectorAll('input[name=mood]')) el.addEventListener('change', () => setTimeout(moodNote, 0));
 setTimeout(moodNote, 0);
+if ($('tFloor')) { $('tFloor').checked = S.floor !== false; $('tFloor').addEventListener('change', (e) => { S.floor = e.target.checked; saveSettings(); if (!S.floor && FLR.pin) setPin(null); dirty = true; }); }
 if ($('tSound')) { $('tSound').checked = S.sound !== false; $('tSound').addEventListener('change', (e) => { S.sound = e.target.checked; saveSettings(); if (S.sound) snd('hello'); }); }
 $('tSkel').addEventListener('change', (e) => { S.skel = e.target.checked; saveSettings(); dirty = true; });
-if ($('tFx')) { $('tFx').checked = S.fx; $('tFx').addEventListener('change', (e) => { S.fx = e.target.checked; saveSettings(); dirty = true; }); }
 $('tCard').addEventListener('change', (e) => { S.card = e.target.checked; saveSettings(); dirty = true; });
 if ($('tEnh')) { $('tEnh').checked = S.enh; $('tEnh').addEventListener('change', (e) => { S.enh = e.target.checked; saveSettings(); EP.ready = false; if (S.mode === 'photo') { enhanceStill(); estimateLight(); } dirty = true; }); }
 $('km').value = S.km; $('time').value = S.time;
@@ -1249,18 +1235,21 @@ $('bCam').onclick = () => $('fCam').click();
 $('bPick').onclick = () => $('fPick').click();
 $('fCam').onchange = (e) => { usePhoto(e.target.files[0]); e.target.value = ''; };
 $('fPick').onchange = (e) => { usePhoto(e.target.files[0]); e.target.value = ''; };
-$('bLive').onclick = startLive;
+$('bLive').onclick = () => { askMotion(); startLive(); };
 $('bShot').onclick = shoot;
 if ($('bNative')) $('bNative').onclick = () => $('fCam').click(); // the phone's own camera app: sharpest result
-$('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; stopLive(); startLive(); };
+$('bFlip').onclick = () => { askMotion(); S.facing = S.facing === 'user' ? 'environment' : 'user'; stopLive(); startLive(); };
 $('bSave').onclick = save; $('bShare').onclick = share;
-$('bNew').onclick = () => { stopLive(); resetLocks(); S.mode = 'idle'; S.lm = null; S.hasMask = false; setHud2(''); drawIdleBackdrop(); updateUI(); setHud(CAN_LIVE ? 'เปิดกล้อง หรือถ่ายรูปได้เลย' : 'ถ่ายรูปหรือเลือกรูปได้เลย'); startPop(); };
-$('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; dirty = true; };
+$('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { askMotion(); startLive(); return; } stopLive(); resetLocks(); S.mode = 'idle'; S.lm = null; S.hasMask = false; setHud2(''); drawIdleBackdrop(); updateUI(); setHud(CAN_LIVE ? 'เปิดกล้อง หรือถ่ายรูปได้เลย' : 'ถ่ายรูปหรือเลือกรูปได้เลย'); startPop(); };
+$('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
 let drag = null;
 let ring = null;
 out.addEventListener('pointerdown', async (e) => {
   if (S.mode === 'live') { const b = out.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width, ny = (e.clientY - b.top) / b.height;
-    ring = { x: nx * S.W, y: ny * S.H, t: performance.now() }; const ok = await focusAt(nx, ny); setHud(ok ? 'โฟกัสตรงที่แตะแล้ว' : 'เครื่องนี้ปรับโฟกัสเองอัตโนมัติ'); return; }
+    ring = { x: nx * S.W, y: ny * S.H, t: performance.now() };
+    if (floorOn()) { const px = nx * S.W, py = ny * S.H, m = S.m, onYou = m && px > m.minX && px < m.maxX && py < m.floorY - .12 * m.ppm; // a tap on yourself is a focus tap
+      const P = onYou ? null : pxToFloor(px, py); if (P) { setPin(P); setHud('น้องยืนตรงนี้แล้ว · แตะพื้นจุดอื่นเพื่อย้าย'); focusAt(nx, ny); return; } }
+    const ok = await focusAt(nx, ny); setHud(ok ? 'โฟกัสตรงที่แตะแล้ว' : 'เครื่องนี้ปรับโฟกัสเองอัตโนมัติ'); return; }
   if (S.mode !== 'photo') return; drag = { x: e.clientX, y: e.clientY, ox: S.drag.x, oy: S.drag.y }; out.setPointerCapture(e.pointerId); });
 out.addEventListener('pointermove', (e) => { if (!drag) return; const k = S.W / out.getBoundingClientRect().width; S.drag = { x: drag.ox + (e.clientX - drag.x) * k, y: drag.oy + (e.clientY - drag.y) * k }; dirty = true; });
 const endDrag = () => { drag = null; };
@@ -1275,4 +1264,4 @@ modelReady.then(() => {
   startPop(); requestAnimationFrame(loop);
   ensurePose(false).then(() => { if (loading && S.mode === 'idle') { loading = false; setHud('พร้อมถ่าย · ตัวจับร่างกายโหลดเสร็จแล้ว'); } loading = false; }).catch(() => setHud('โหลดตัวจับร่างกายไม่สำเร็จ ลองรีเฟรช'));
 }).catch(() => setHud('โหลดโมเดลน้องไม่สำเร็จ ลองรีเฟรช'));
-window.__podm = { readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
+window.__podm = { FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
