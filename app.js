@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=13';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=13';
+import { createFace } from './face.js?v=14';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -614,7 +614,7 @@ function moodBody(t) { // posture that goes with the feeling
 // ---------------- AR floor: tilt sensor gives the ground plane, your feet give its scale, a tap picks her spot ----------------
 // The browser has no ARKit/ARCore plane scan (Safari has no WebXR), so: the phone's orientation tells us which way is down,
 // the camera is assumed ~1.4 m above the ground until someone's feet are in view — then the height is measured from them.
-const FLR = { ok: false, perm: null, sim: false, lastEv: 0, q: new THREE.Quaternion(), h: 1.4, hCal: false, pin: null, pinT: 0, frozen: null, up: new THREE.Vector3(0, 1, 0), seenT: 0, told: false, hit: false };
+const FLR = { ok: false, perm: null, sim: false, lastEv: 0, q: new THREE.Quaternion(), h: 1.4, hCal: 0, pin: null, pinT: 0, frozen: null, up: new THREE.Vector3(0, 1, 0), seenT: 0, told: false, hit: false };
 const _zee = new THREE.Vector3(0, 0, 1), _eul = new THREE.Euler(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qx = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), _qflip = new THREE.Quaternion(0, 1, 0, 0);
 const _fd = new THREE.Vector3(), _fc = new THREE.Vector3(), _fu = new THREE.Vector3(), _fy = new THREE.Vector3(0, 1, 0);
 function setOrient(alpha, beta, gamma, instant) { // degrees, as the deviceorientation event gives them
@@ -645,11 +645,30 @@ function pxToFloor(px, py, maxD = 9) { // picture pixel → point on the ground 
 function worldToCam(P, o) { o.copy(P).applyQuaternion(_qi.copy(flrQ()).invert()); if (flrMir()) o.x = -o.x; return o; } // into the (mirrored) picture's camera space
 function camToWorld(c, o) { o.copy(c); if (flrMir()) o.x = -o.x; return o.applyQuaternion(flrQ()); }
 const camToPx = (c) => (c.z > -.12 ? null : { x: S.W / 2 - c.x * focal() / c.z, y: S.H / 2 + c.y * focal() / c.z });
+// How high is the camera? Measured, not assumed: every frame with a person gives one reading —
+//   feet in view  → the point where they touch the ground (best)
+//   no feet       → hang the known body lengths (hip 0.90 m, shoulder 1.40 m, eyes 1.56 m) straight down, in the real world's "down", from the highest joint seen
+// The answer is the median of the recent readings (one bad frame cannot move it); feet readings replace body readings as soon as there are enough.
+const HCAL = { feet: [], body: [], msg: 0, t0: 0 };
+function hReset() { HCAL.feet.length = 0; HCAL.body.length = 0; HCAL.msg = 0; HCAL.t0 = performance.now(); FLR.h = 1.4; FLR.hCal = 0; }
+const median = (a) => { const b = [...a].sort((x, y) => x - y), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; };
+function hPush(hy, feet) {
+  if (!(hy > .35 && hy < 2.4)) return;
+  const L = feet ? HCAL.feet : HCAL.body; L.push(hy); if (L.length > 45) L.shift();
+  const useFeet = HCAL.feet.length >= 6, src = useFeet ? HCAL.feet : HCAL.body; if (src.length < (useFeet ? 6 : 10)) return;
+  const md = median(src), lvl = useFeet ? 2 : 1;
+  FLR.h += (md - FLR.h) * (FLR.hCal < lvl ? .5 : .12); FLR.hCal = Math.max(FLR.hCal, lvl);
+}
 const pinWorld = (o) => o.set(FLR.pin.x * FLR.h, -FLR.h, FLR.pin.z * FLR.h); // stored per metre of camera height, so it stays put on screen while the height is refined
 function setPin(P) { FLR.pin = P ? { x: P.x / FLR.h, z: P.z / FLR.h } : null; FLR.pinT = performance.now(); PL.switchT0 = FLR.pinT; poseT0 = FLR.pinT; if (P) snd('hello'); updateUI(); dirty = true; }
+const gridC = document.createElement('canvas'), gctx = gridC.getContext('2d');
+// when taps and the grid must leave the floor alone: a close-up selfie, or the front camera before it has found anyone
+const floorBusy = () => PL.mode === 'selfie' && !!S.lm || (S.m && PL.D0 > 0 && PL.D0 < 1.3) || (S.facing === 'user' && !S.lm && performance.now() - liveT0 < 3000);
 function drawFloor() { // live preview only — never part of the photo
-  const now = performance.now(), W = S.W, H = S.H, u = Math.min(W, H) / 100, x = octx, h = FLR.h;
-  const selfieCam = S.facing === 'user' && PL.modeLock === 'selfie'; // arm's-length selfie: no floor business
+  const now = performance.now(), W = S.W, H = S.H, u = Math.min(W, H) / 100, h = FLR.h;
+  if (gridC.width !== W || gridC.height !== H) { gridC.width = W; gridC.height = H; } else gctx.clearRect(0, 0, W, H);
+  const x = gctx;
+  const selfieCam = floorBusy(); // arm's-length selfie (or the first moments of the front camera): no floor business
   const fade = FLR.pin ? Math.min(1, Math.max(0, 1 - (now - FLR.pinT - 1600) / 800)) : selfieCam ? 0 : 1; // once she is placed the grid gets out of the way
   const P = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
   const seg = (ax, az, bx, bz) => { // one ground segment → screen, clipped at the lens
@@ -660,6 +679,7 @@ function drawFloor() { // live preview only — never part of the photo
   const ringAt = (cx, cz, r) => { x.beginPath(); for (let i = 0; i <= 28; i++) { const t = i / 28 * 6.2832, c = worldToCam(P.set(cx + Math.cos(t) * r, -h, cz + Math.sin(t) * r), a); if (c.z > -.15) continue; const p = camToPx(c); i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); } };
   x.save(); x.lineCap = 'round';
   if (fade > 0) {
+    if (!FLR.hCal) x.setLineDash([1.6 * u, 1.6 * u]);                       // dashed = height still an estimate; solid = measured
     for (const [r0, r1, al] of [[0, 2, .75], [2, 4, .48], [4, 6.5, .24]]) { // 0.5 m squares, fainter with distance
       x.beginPath();
       for (let k = -13; k <= 13; k++) { const c = k * .5, m = Math.abs(c); if (m > r1) continue;
@@ -668,6 +688,7 @@ function drawFloor() { // live preview only — never part of the photo
       x.strokeStyle = `rgba(255,255,255,${al * fade})`; x.lineWidth = Math.max(1.5, .28 * u); x.stroke();
     }
   }
+  x.setLineDash([]);
   const aim = pxToFloor(W / 2, H * .64, 6); FLR.hit = !!aim;
   if (!FLR.pin && aim && fade > 0) { // aiming ring: this is where a tap in the middle would put her
     ringAt(aim.x, aim.z, .28); x.strokeStyle = 'rgba(201,162,74,.95)'; x.lineWidth = Math.max(2, .5 * u); x.stroke();
@@ -675,7 +696,18 @@ function drawFloor() { // live preview only — never part of the photo
   }
   if (FLR.pin && fade > 0) { const w = pinWorld(_fc); ringAt(w.x, w.z, .3 + .1 * Math.min(1, (now - FLR.pinT) / 300)); x.strokeStyle = `rgba(201,162,74,${fade})`; x.lineWidth = Math.max(2.5, .6 * u); x.stroke(); }
   x.restore();
-  if (aim && !FLR.pin && !FLR.told && !selfieCam) { if (!FLR.seenT) FLR.seenT = now; else if (now - FLR.seenT > 700) { FLR.told = true; setHud(`เจอพื้นแล้ว · แตะพื้นตรงที่อยากให้น้องยืน`); } } else if (!aim) FLR.seenT = 0;
+  if (S.hasMask && S.lm) { // the floor is behind you: rub the lines out wherever your body is
+    x.save(); x.globalCompositeOperation = 'destination-out'; if (S.maskMir) { x.translate(W, 0); x.scale(-1, 1); } x.drawImage(maskC, 0, 0, W, H); x.restore();
+  }
+  octx.drawImage(gridC, 0, 0);
+  // tell the person what the measuring is doing — once per step
+  if (!FLR.pin && !selfieCam) {
+    const say = (n, t) => { if (HCAL.msg < n) { HCAL.msg = n; setHud(t); } }, hm = FLR.h.toFixed(2);
+    if (FLR.hCal === 2) say(3, `วัดพื้นแล้วจากเท้า · กล้องสูง ${hm} ม. · แตะพื้นตรงที่อยากให้น้องยืน`);
+    else if (FLR.hCal === 1) say(2, `วัดพื้นแล้วจากลำตัว · กล้องสูง ${hm} ม. · แตะพื้นเพื่อวางน้อง (เห็นเท้าจะแม่นขึ้น)`);
+    else if (now - HCAL.t0 > 5000 && aim) say(1, 'ยังวัดพื้นไม่ได้เพราะไม่เห็นคน · แตะพื้นวางน้องได้เลย ขนาดอาจคลาดเล็กน้อย');
+    else if (now - HCAL.t0 > 1200 && aim && HCAL.msg < 1 && !HCAL.said) { HCAL.said = 1; setHud('กำลังวัดพื้น… ให้กล้องเห็นคนยืนสักครู่'); }
+  }
 }
 function metrics() {
   if (!S.lm) return null;
@@ -787,10 +819,13 @@ function place(smooth) {
     } else if (m.neck) { PL.hugT = toW(m.neck.x - dir * .04 * m.ppm, m.neck.y, D0 + .07); PL.reveal = false; }
   } else { const ppm = H * .62 / (CHAR_H * s); D = f / ppm; side = S.side === 'left' ? 'left' : 'right'; X = ((side === 'right' ? .74 : .26) * W - W / 2) / ppm; Y = -(H * .97 - H / 2) / ppm; }
   const flr = S.mode !== 'idle' && floorOn();
-  if (flr && m && m.feetIn && S.mode === 'live' && D0) { // someone's feet are on the ground: measure how high the camera really is
-    const hy = -camToWorld(toW((m.minX + m.maxX) / 2, m.floorY, D0), _fc).y;
-    FLR.lastHy = hy;
-    if (hy > .35 && hy < 2.4) { FLR.h += (hy - FLR.h) * (FLR.hCal ? .06 : .6); FLR.hCal = true; }
+  if (flr && m && S.mode === 'live' && D0) { // measure how high the camera really is (see hPush)
+    if (m.feetIn) hPush(-camToWorld(toW((m.minX + m.maxX) / 2, m.floorY, D0), _fc).y, true);
+    else {
+      const L = S.lm, mid = (a, b) => [(L[a].x + L[b].x) / 2 * W, (L[a].y + L[b].y) / 2 * H];
+      const A = lmVis(23) && lmVis(24) ? [...mid(23, 24), .90] : lmVis(11) && lmVis(12) ? [...mid(11, 12), 1.40] : lmVis(2) && lmVis(5) ? [...mid(2, 5), 1.56] : null;
+      if (A) hPush(A[2] - camToWorld(toW(A[0], A[1], D0), _fc).y, false);
+    }
   }
   if (flr && FLR.pin) { // she stands on the spot you tapped, whoever is or isn't in the picture
     const c = worldToCam(pinWorld(_fc), _fc);
@@ -962,7 +997,7 @@ async function startLive() {
   try { await video.play(); } catch { setHud('แตะหน้าจออีกครั้งเพื่อเริ่มกล้อง'); }
   await tuneCamera();
   const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh));
-  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; FLR.hCal = false; FLR.h = 1.4; FLR.told = false; FLR.seenT = 0; if (!FLR.sim) FLR.ok = false;
+  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; hReset(); HCAL.said = 0; if (!FLR.sim) FLR.ok = false;
   present = false; updateUI(); await modelReady; setHud('กำลังเตรียมตัวจับร่างกาย…');
   await ensurePose(true); loading = false; setHud(S.facing === 'user' ? 'หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา' : 'เล็งไปที่คนที่จะถ่าย แล้วน้องจะเข้ามาหา'); liveT0 = performance.now(); watchVideoFrames();
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (S.mode === 'live') wake = l; else l.release(); }).catch(() => {}); } catch {}
@@ -1004,7 +1039,7 @@ function onLive(r) {
   else { STATS.lost++; if (present && now - lastSeen > 4000) { present = false; S.lm = null; S.hasMask = false; TRK.reset(); PL.init = false; } if (now - lastSeen > 8000) resetLocks(); }
   if (!found && !FLR.pin && now - Math.max(lastSeen, liveT0) > 120000) { goIdle('ไม่เห็นใครในกล้อง 2 นาที เลยพักกล้องไว้ให้ · แตะเปิดกล้องเพื่อถ่ายต่อ'); return; }
   if (++liveN % 10 === 0) estimateLight();
-  if (liveN % 5 === 0) setHud2(`${found ? (PL.modeLock === 'selfie' ? 'เซลฟี่' : PL.modeLock === 'side' ? 'เต็มตัว' : 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}${` · ภาพ ${STATS.draw.toFixed(0)}/วิ · จับร่าง ${STATS.poseMs.toFixed(0)}ms(${POSE_MC ? 'full' : 'lite'}) · ระดับ ${PERF.tier}${PERF.saver ? ' · ประหยัดแบต' : ''} · GPU ${COMP.ok ? 'ok' : 'ปิด'}/${ENH.ok ? 'ok' : 'ปิด'} · ${S.W}×${S.H}`}${floorOn() ? ` · พื้น: กล้องสูง ${FLR.h.toFixed(2)} ม.${FLR.hCal ? ' (วัดจากเท้า)' : ''}${FLR.pin ? ' · ปักจุดแล้ว' : ''}` : ''}`);
+  if (liveN % 5 === 0) setHud2(`${found ? (PL.modeLock === 'selfie' ? 'เซลฟี่' : PL.modeLock === 'side' ? 'เต็มตัว' : 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}${` · ภาพ ${STATS.draw.toFixed(0)}/วิ · จับร่าง ${STATS.poseMs.toFixed(0)}ms(${POSE_MC ? 'full' : 'lite'}) · ระดับ ${PERF.tier}${PERF.saver ? ' · ประหยัดแบต' : ''} · GPU ${COMP.ok ? 'ok' : 'ปิด'}/${ENH.ok ? 'ok' : 'ปิด'} · ${S.W}×${S.H}`}${floorOn() ? ` · พื้น: กล้องสูง ${FLR.h.toFixed(2)} ม.${FLR.hCal === 2 ? ` (เท้า ${HCAL.feet.length})` : FLR.hCal === 1 ? ` (ลำตัว ${HCAL.body.length})` : ' (ประมาณ)'}${FLR.pin ? ' · ปักจุดแล้ว' : ''}` : ''}`);
 }
 function grabVideo() {
   const vw = video.videoWidth, vh = video.videoHeight; // phone rotated → follow the new aspect
@@ -1194,7 +1229,7 @@ function draw(t) {
     }
   }
   if (ring && S.mode === 'live' && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
-  if (S.mode === 'live' && S.facing === 'environment' && floorOn()) drawFloor(); else FLR.hit = false;
+  if (S.mode === 'live' && floorOn()) drawFloor(); else FLR.hit = false;
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
 }
@@ -1287,20 +1322,20 @@ $('bCam').onclick = () => $('fCam').click();
 $('bPick').onclick = () => $('fPick').click();
 $('fCam').onchange = (e) => { usePhoto(e.target.files[0]); e.target.value = ''; };
 $('fPick').onchange = (e) => { usePhoto(e.target.files[0]); e.target.value = ''; };
-$('bLive').onclick = () => { if (S.facing === 'environment') askMotion(); startLive(); };
+$('bLive').onclick = () => { askMotion(); startLive(); };
 $('bShot').onclick = shoot;
 if ($('bNative')) $('bNative').onclick = () => $('fCam').click(); // the phone's own camera app: sharpest result
-$('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; if (S.facing === 'environment') askMotion(); // the tilt sensor is only needed (and only asked for) with the rear camera
+$('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; askMotion();
   stopLive(); startLive(); };
 $('bSave').onclick = save; $('bShare').onclick = share;
-$('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { if (S.facing === 'environment') askMotion(); startLive(); return; } goIdle(); };
+$('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { askMotion(); startLive(); return; } goIdle(); };
 $('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
 let drag = null;
 let ring = null;
 out.addEventListener('pointerdown', async (e) => {
   if (S.mode === 'live') { const b = out.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width, ny = (e.clientY - b.top) / b.height;
     ring = { x: nx * S.W, y: ny * S.H, t: performance.now() };
-    if (floorOn() && S.facing === 'environment') { const px = nx * S.W, py = ny * S.H, m = S.m, onYou = m && px > m.minX && px < m.maxX && py < m.floorY - .12 * m.ppm; // a tap on yourself is a focus tap
+    if (floorOn() && (FLR.pin || !floorBusy())) { const px = nx * S.W, py = ny * S.H, m = S.m, onYou = m && px > m.minX && px < m.maxX && py < m.floorY - .12 * m.ppm; // a tap on yourself is a focus tap
       const P = onYou ? null : pxToFloor(px, py); if (P) { setPin(P); setHud('น้องยืนตรงนี้แล้ว · แตะพื้นจุดอื่นเพื่อย้าย'); focusAt(nx, ny); return; } }
     const ok = await focusAt(nx, ny); setHud(ok ? 'โฟกัสตรงที่แตะแล้ว' : 'เครื่องนี้ปรับโฟกัสเองอัตโนมัติ'); return; }
   if (S.mode !== 'photo') return; drag = { x: e.clientX, y: e.clientY, ox: S.drag.x, oy: S.drag.y }; out.setPointerCapture(e.pointerId); });
@@ -1317,4 +1352,4 @@ modelReady.then(() => {
   startPop(); requestAnimationFrame(loop);
   ensurePose(false).then(() => { if (loading && S.mode === 'idle') { loading = false; setHud('พร้อมถ่าย · ตัวจับร่างกายโหลดเสร็จแล้ว'); } loading = false; }).catch(() => setHud('โหลดตัวจับร่างกายไม่สำเร็จ ลองรีเฟรช'));
 }).catch(() => setHud('โหลดโมเดลน้องไม่สำเร็จ ลองรีเฟรช'));
-window.__podm = { PERF, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
+window.__podm = { PERF, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
