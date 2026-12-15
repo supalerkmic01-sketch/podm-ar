@@ -24,8 +24,8 @@ button,input{font:inherit;color:inherit}
 .stage{position:fixed;inset:0;display:grid;place-items:center;background:#0b0b0c}
 #out{display:block;max-width:100%;max-height:100dvh;width:auto;height:auto;touch-action:auto}
 .stage.edit #out{touch-action:none;cursor:grab}
-body[data-mode=photo] .stage{padding:calc(var(--sat) + 62px) 0 calc(var(--sab) + 176px)}
-body[data-mode=photo] #out{max-height:calc(100dvh - var(--sat) - var(--sab) - 238px);border-radius:18px}
+body[data-mode=photo] .stage{padding:calc(var(--sat) + 6px) 0 calc(var(--sab) + 164px)}
+body[data-mode=photo] #out{max-height:calc(100dvh - var(--sat) - var(--sab) - 170px);border-radius:18px}
 
 /* top: close · status · flip */
 .topbar{position:fixed;top:0;left:0;right:0;z-index:5;display:grid;align-items:start;gap:8px;padding:calc(var(--sat) + 10px) 12px 0;pointer-events:none}
@@ -178,7 +178,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
     <button class="btn gold big" id="bLive" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>เปิดกล้อง</button>
     <button class="btn gold big" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>ถ่ายรูป</button>
     <button class="btn textbtn" id="bPick">หรือเลือกรูปจากเครื่อง</button>
-    <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · รูปอยู่ในเครื่องคุณเท่านั้น</p>
+    <p class="fine">จะขอใช้กล้อง · รูปอยู่ในเครื่องคุณเท่านั้น</p>
   </div>
 
   <div class="bar">
@@ -215,7 +215,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
       <label><input type="radio" name="side" value="left"><span>ซ้าย</span></label>
       <label><input type="radio" name="side" value="right"><span>ขวา</span></label>
     </div>
-  <label class="sw" style="margin-top:8px"><span>วัดพื้นด้วย AR<small>ก้มกล้องให้เห็นพื้น แล้วแตะพื้นตรงที่อยากให้น้องยืน</small></span><input type="checkbox" id="tFloor" checked></label>
+  <label class="sw" style="margin-top:8px"><span>วัดพื้นด้วย AR<small>ใช้กับกล้องหลัง: ก้มให้เห็นพื้น แล้วแตะพื้นตรงที่อยากให้น้องยืน</small></span><input type="checkbox" id="tFloor" checked></label>
   <h3>ขนาดน้อง <span id="sizeV">100%</span></h3>
   <input type="range" id="size" min="60" max="140" value="100" aria-label="ขนาดน้อง">
 
