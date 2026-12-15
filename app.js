@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=10';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=10';
+import { createFace } from './face.js?v=11';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -797,11 +797,11 @@ function place(smooth) {
     if (c.z < -.3) { X = c.x; Y = c.y; D = -c.z; mode = 'pin'; PL.hugT = null; PL.reveal = false; side = m ? (X > ((m.minX + m.maxX) / 2 - W / 2) * D0 / f ? 'right' : 'left') : (X >= 0 ? 'right' : 'left'); }
   }
   X += S.drag.x * D / f; Y -= S.drag.y * D / f;
-  // slide in from the edge of the frame, with two little hops
+  // slide in from the edge of the frame (smooth — no hops)
   const k = Math.min(1, (now - enterT0) / (REDUCED ? 1 : 900));
   if (k < 1 && S.mode !== 'idle') {
     const e = 1 - Math.pow(1 - k, 3), edgeX = (side === 'right' ? 1 : -1) * ((W / 2) * D / f + .5 * s);
-    X = edgeX + (X - edgeX) * e; Y += Math.abs(Math.sin(k * Math.PI * 2)) * .07 * s * (1 - k);
+    X = edgeX + (X - edgeX) * e;
   }
   const turn = mode === 'idle' ? 0 : (side === 'right' ? -.28 : .28) * (mode === 'selfie' ? .7 : 1);
   const yaw = Math.atan2(-X, D) + turn, tilt = mode === 'idle' ? .06 : (side === 'right' ? 1 : -1) * (mode === 'selfie' ? .16 : .1);
@@ -1162,10 +1162,9 @@ function draw(t) {
   if (!model) return;
   const f = place(S.mode === 'live');
   if (pop < 1) { pop = Math.min(1, (performance.now() - popT0) / 520); }
-  const e = pop < 1 ? 1 + 2.2 * Math.pow(pop - 1, 3) + 1.2 * Math.pow(pop - 1, 2) : 1; // ease-out-back
+  const e = pop < 1 ? 1 - Math.pow(1 - pop, 3) * .12 : 1; // settles in gently (no overshoot)
   rig.scale.setScalar(S.size * Math.max(.001, S.mode === 'idle' ? e : 1));
   rig.visible = PL.visible;
-  if (curMood() === 'joy' && !REDUCED && S.mode !== 'photo') rig.position.y += Math.abs(Math.sin(t * Math.PI * 1.4)) * .02 * S.size; // happy bounce
   rig.updateMatrixWorld(true);
   applyPose(t, PL.side, PL.tilt, PL.blend);
   updateFace(t, Math.min(.1, Math.max(.001, t - (FACE.lastT || t)))); FACE.lastT = t;
