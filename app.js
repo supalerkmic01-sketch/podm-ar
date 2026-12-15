@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js';
+import { createFace } from './face.js?v=9';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -22,7 +22,7 @@ const S = {
   drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'auto', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
-S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; // every visit starts in natural colour: a filter is a choice for one photo, not a setting that sticks
+S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'auto'; S.pose = 'hugpeace'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
 const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor })); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
@@ -60,7 +60,7 @@ const TRK = {
     });
   },
 };
-const STATS = { entrances: 0, fps: 0, lost: 0, poseMs: 0, draw: 0, drawT: 0 };
+const STATS = { entrances: 0, fps: 0, lost: 0, poseMs: 0, draw: 0, drawT: 0, frames: 0, poses: 0 };
 
 // ---------------- camera enhance: auto levels + gamma + sharpen on the GPU ----------------
 const ENH = (() => {
@@ -955,9 +955,11 @@ async function startLive() {
   const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh));
   HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; FLR.hCal = false; FLR.h = 1.4; FLR.told = false; FLR.seenT = 0; if (!FLR.sim) FLR.ok = false;
   present = false; updateUI(); await modelReady; setHud('กำลังเตรียมตัวจับร่างกาย…');
-  await ensurePose(true); loading = false; setHud('หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา'); liveLoop();
+  await ensurePose(true); loading = false; setHud(S.facing === 'user' ? 'หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา' : 'เล็งไปที่คนที่จะถ่าย แล้วน้องจะเข้ามาหา'); liveT0 = performance.now(); watchVideoFrames();
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (S.mode === 'live') wake = l; else l.release(); }).catch(() => {}); } catch {}
+  liveLoop();
 }
-const PERF = { tier: 0, t: 0, max: [1152, 864, 720, 640], gap: [20, 30, 70, 110], harm: [900, 1400, 2000, 3000] };
+const PERF = { saver: false, tier: 0, t: 0, max: [1152, 864, 720, 640], gap: [20, 30, 70, 110], harm: [900, 1400, 2000, 3000] };
 let caps = {}; // preview size; the photo itself is taken from the camera's full frame
 async function tuneCamera() { // ask for continuous autofocus / exposure / white balance where the browser allows it (Chrome Android)
   const tr = stream && stream.getVideoTracks()[0]; caps = {};
@@ -973,22 +975,27 @@ async function focusAt(nx, ny) { // tap to focus (where supported)
   if (caps.exposureMode && caps.exposureMode.includes('single-shot')) adv.exposureMode = 'single-shot';
   try { await tr.applyConstraints({ advanced: [adv] }); return true; } catch { return false; }
 }
-function stopLive() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
-let poseEnd = 0;
+let wake = null;
+function stopLive() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } if (wake) { try { wake.release(); } catch {} wake = null; } }
+function goIdle(msg) { stopLive(); resetLocks(); S.mode = 'idle'; S.lm = null; S.hasMask = false; setHud2(''); drawIdleBackdrop(); updateUI(); setHud(msg || (CAN_LIVE ? 'เปิดกล้อง หรือถ่ายรูปได้เลย' : 'ถ่ายรูปหรือเลือกรูปได้เลย')); startPop(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'live') goIdle('พักกล้องไว้ให้แล้ว · แตะเปิดกล้องเพื่อถ่ายต่อ'); }); // switched apps or locked the phone: the camera must not keep running
+try { if (navigator.getBattery) navigator.getBattery().then((b) => { const f = () => { PERF.saver = !b.charging && b.level < .25; }; f(); b.addEventListener('levelchange', f); b.addEventListener('chargingchange', f); }).catch(() => {}); } catch {} // Android: under 25 % and unplugged → gentler pace
+let poseEnd = 0, poseStart = 0;
 async function liveLoop() {
   if (S.mode !== 'live') return;
-  if (!busy && video.readyState >= 2 && performance.now() - poseEnd > PERF.gap[PERF.tier]) { busy = true; const t0 = performance.now(); try { await pose.send({ image: poseSrc(video, 512) }); } catch {} poseEnd = performance.now(); STATS.poseMs += (poseEnd - t0 - STATS.poseMs) * .15; STATS.fps += (1000 / Math.max(1, poseEnd - t0) - STATS.fps) * .1; busy = false; } // the 20 ms gap lets a picture frame through between two body reads
+  if (!busy && video.readyState >= 2 && performance.now() - poseEnd > PERF.gap[PERF.tier] && performance.now() - poseStart > (PERF.saver ? 100 : 64)) { busy = true; const t0 = poseStart = performance.now(); STATS.poses++; try { await pose.send({ image: poseSrc(video, 512) }); } catch {} poseEnd = performance.now(); STATS.poseMs += (poseEnd - t0 - STATS.poseMs) * .15; STATS.fps += (1000 / Math.max(1, poseEnd - t0) - STATS.fps) * .1; busy = false; } // the 20 ms gap lets a picture frame through between two body reads
   requestAnimationFrame(liveLoop);
 }
-let liveN = 0;
+let liveN = 0, liveT0 = 0;
 function onLive(r) {
   if (S.mode !== 'live') return;
   takeResults(r, S.mirror, true);
   const now = performance.now(), found = !!(r && r.poseLandmarks && r.poseLandmarks.length);
   if (found) { if (!present) { present = true; if (now - lastSeen > 8000 || !lastSeen) { STATS.entrances++; startEnter(); } } lastSeen = now; }
   else { STATS.lost++; if (present && now - lastSeen > 4000) { present = false; S.lm = null; S.hasMask = false; TRK.reset(); PL.init = false; } if (now - lastSeen > 8000) resetLocks(); }
+  if (!found && !FLR.pin && now - Math.max(lastSeen, liveT0) > 120000) { goIdle('ไม่เห็นใครในกล้อง 2 นาที เลยพักกล้องไว้ให้ · แตะเปิดกล้องเพื่อถ่ายต่อ'); return; }
   if (++liveN % 10 === 0) estimateLight();
-  if (liveN % 5 === 0) setHud2(`${found ? (PL.modeLock === 'selfie' ? 'เซลฟี่' : PL.modeLock === 'side' ? 'เต็มตัว' : 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}${` · ภาพ ${STATS.draw.toFixed(0)}/วิ · จับร่าง ${STATS.poseMs.toFixed(0)}ms(${POSE_MC ? 'full' : 'lite'}) · ระดับ ${PERF.tier} · GPU ${COMP.ok ? 'ok' : 'ปิด'}/${ENH.ok ? 'ok' : 'ปิด'} · ${S.W}×${S.H}`}${floorOn() ? ` · พื้น: กล้องสูง ${FLR.h.toFixed(2)} ม.${FLR.hCal ? ' (วัดจากเท้า)' : ''}${FLR.pin ? ' · ปักจุดแล้ว' : ''}` : ''}`);
+  if (liveN % 5 === 0) setHud2(`${found ? (PL.modeLock === 'selfie' ? 'เซลฟี่' : PL.modeLock === 'side' ? 'เต็มตัว' : 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}${` · ภาพ ${STATS.draw.toFixed(0)}/วิ · จับร่าง ${STATS.poseMs.toFixed(0)}ms(${POSE_MC ? 'full' : 'lite'}) · ระดับ ${PERF.tier}${PERF.saver ? ' · ประหยัดแบต' : ''} · GPU ${COMP.ok ? 'ok' : 'ปิด'}/${ENH.ok ? 'ok' : 'ปิด'} · ${S.W}×${S.H}`}${floorOn() ? ` · พื้น: กล้องสูง ${FLR.h.toFixed(2)} ม.${FLR.hCal ? ' (วัดจากเท้า)' : ''}${FLR.pin ? ' · ปักจุดแล้ว' : ''}` : ''}`);
 }
 function grabVideo() {
   const vw = video.videoWidth, vh = video.videoHeight; // phone rotated → follow the new aspect
@@ -1183,14 +1190,28 @@ function draw(t) {
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
 }
+// battery: the picture is drawn only when it can have changed — the camera delivers 30 frames a second (not 60/120),
+// a finished photo stands still, and the waiting character idles at 24.
+let lastDraw = 0, animUntil = 0, vfNew = true, vfOn = false;
+function watchVideoFrames() { if (vfOn || !video.requestVideoFrameCallback) return; vfOn = true; const f = () => { vfNew = true; video.requestVideoFrameCallback(f); }; video.requestVideoFrameCallback(f); }
 function loop(now) {
   requestAnimationFrame(loop);
   if (document.hidden || !model) return;
+  if (dirty) animUntil = now + 2500;                       // after any change: let light, face and colour match settle, then stop
   const busyAnim = performance.now() - enterT0 < 1100 || performance.now() - poseT0 < 450;
-  const animate = S.mode === 'live' || S.mode === 'idle' || pop < 1 || busyAnim || (!REDUCED && S.mode === 'photo');
+  const live = S.mode === 'live', idle = S.mode === 'idle';
+  const animate = live || idle || pop < 1 || busyAnim || now < animUntil;
   if (!animate && !dirty) return;
+  const cap = live ? (PERF.saver ? 24 : 30) : idle && pop >= 1 ? 24 : 30;
+  if (!dirty && now - lastDraw < 1000 / cap - 3) return;
+  if (live && vfOn && !vfNew && now - lastDraw < 150) return; // no new camera frame yet: nothing to show
+  lastDraw = now; vfNew = false; STATS.frames++;
   if (S.mode === 'live') grabVideo();
   draw(now / 1000); dirty = false;
+  { // keep drawing while the light or the colour match is still moving (they ease in over a few seconds), stop once they rest
+    const c = LRIG.cur, sig = c.key + c.amb * 3 + c.expo * 7 + c.rim * 5 + c.keyC.r * 17 + c.keyC.b * 19 + Math.round(HARM.eG * 25) + Math.round(HARM.gS[0] * 25) * 3 + Math.round(HARM.gS[2] * 25) * 7; // (the colour match is re-measured with a little noise: count only real steps)
+    if (Math.abs(sig - (loop.sig || 0)) > 4e-3) animUntil = Math.max(animUntil, now + 1500); loop.sig = sig;
+  }
   if (S.mode === 'live' && !shooting && liveN > 15) { // (once the tracker is warmed up) every 3 s: under 17 pictures a second → step down one level (never back up: no see-sawing)
     if (!PERF.t) PERF.t = now + 2500;
     else if (now - PERF.t > 3000) { PERF.t = now; if (STATS.draw < 17 && PERF.tier < 3) { PERF.tier++; const vw = video.videoWidth, vh = video.videoHeight; if (vw && vh) { const sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh)), keep = S.lm; setSize(vw * sc, vh * sc); S.lm = keep; } } }
@@ -1264,7 +1285,7 @@ if ($('bNative')) $('bNative').onclick = () => $('fCam').click(); // the phone's
 $('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; if (S.facing === 'environment') askMotion(); // the tilt sensor is only needed (and only asked for) with the rear camera
   stopLive(); startLive(); };
 $('bSave').onclick = save; $('bShare').onclick = share;
-$('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { if (S.facing === 'environment') askMotion(); startLive(); return; } stopLive(); resetLocks(); S.mode = 'idle'; S.lm = null; S.hasMask = false; setHud2(''); drawIdleBackdrop(); updateUI(); setHud(CAN_LIVE ? 'เปิดกล้อง หรือถ่ายรูปได้เลย' : 'ถ่ายรูปหรือเลือกรูปได้เลย'); startPop(); };
+$('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { if (S.facing === 'environment') askMotion(); startLive(); return; } goIdle(); };
 $('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
 let drag = null;
 let ring = null;
