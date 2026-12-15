@@ -26,7 +26,9 @@ export function createFace(root) {
   const bones = {}, morphMeshes = [], U = {};
   let skinCol = new THREE.Color(0.95, 0.80, 0.71);
   root.traverse((o) => { if (o.isBone) bones[o.name] = o; if (o.isMesh && o.morphTargetDictionary) morphMeshes.push(o); });
-  root.traverse((o) => { if (o.isMesh && /\| Body$/.test(o.material.name || '')) skinCol = o.material.color.clone(); });
+  // the sculpt's own skin is porcelain-pale and reads as ghostly next to a real face: give it a warm, healthy tone
+  skinCol = new THREE.Color('#ecbc99');
+  root.traverse((o) => { if (o.isMesh && /\| Body$/.test(o.material.name || '')) o.material.color.copy(skinCol); });
   const eyeUniforms = {}, eyeBase = {}, gaze = { x: 0, y: 0 };
   function eyeMat(mesh, side) {
     const r = RIM[side], sg = side === 'L' ? 1 : -1, m = mesh.material = mesh.material.clone();
@@ -96,7 +98,7 @@ float rimY(float X, bool upper) {
     float bl = 0.;
     for (int s = 0; s < 2; s++) { vec2 cc = vec2(s == 0 ? .066 : -.066, 1.021); bl = max(bl, 1. - smoothstep(0., .022, length(vBP.xy - cc))); }
     bl *= smoothstep(.06, .09, vBP.z);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.99, .62, .62), bl * .26);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.97, .5, .48), bl * .4);
   }`);
     };
     m.needsUpdate = true;

@@ -146,14 +146,14 @@ void main(){
   vec3 u=c.rgb/c.a;
   u*=mix(1.,eG,hK);                      // exposure: her skin as bright as your skin (when your face is seen)
   vec3 y=toY(u);
-  float r=clamp(hS.x/max(cS.x,.02),.9,1.15);
+  float r=clamp(hS.x/max(cS.x,.02),.95,1.32);
   y.x=cM.x*mix(1.,eG,hK)+(y.x-cM.x*mix(1.,eG,hK))*mix(1.,r,hK)+clamp(hM.x-cM.x,-.14,.14)*hK*mW;
-  y.yz*=mix(1.,clamp((hS.y+hS.z+.02)/(cS.y+cS.z+.02),.75,1.15),hK*.6);
+  y.yz*=mix(1.,clamp((hS.y+hS.z+.02)/(cS.y+cS.z+.02),.85,1.4),hK*.8);
   u=toR(y);
   vec3 ih=max(toR(hM),.03),ic=max(toR(cM),.03);
   vec3 gn=clamp((ih/dot(ih,vec3(.299,.587,.114)))/(ic/dot(ic,vec3(.299,.587,.114))),.8,1.22);
   u*=mix(vec3(1.),gn,hK*.55*mW/.55);   // white balance toward the scene's light (multiplicative: blacks stay black)
-  u*=mix(vec3(1.),gS,hK*.4);             // …or, when your face is seen, toward your skin under the same light
+  u*=mix(vec3(1.),gS,hK*.7);             // …or, when your face is seen, toward your skin under the same light
   // 2) light wrap: the photo's light spills over her outline
   float aN=0.;vec2 w=px*max(3.,.006/max(px.x,px.y)*px.x/px.x);
   for(int k=0;k<8;k++){float an=float(k)*.7854;aN+=texture2D(tC,uv+vec2(cos(an),sin(an))*w*3.).a;}
@@ -252,7 +252,7 @@ function enhanceStill() { // photo: srcC → frame (+ a crisper copy for your la
 // colour/contrast transfer measured around her, light wrap from a blurred copy of the photo, the camera's noise level,
 // then (photo only) one shared look over the whole picture.
 const LOOKS = { // a: [lift blacks, roll highlights, S-curve, shared grain]  b: [split-tone, warmth, saturation, vignette]
-  auto: { a: [.022, .018, .16, .03], b: [.6, .05, .97, .22] },
+  auto: { a: [.016, .03, .36, .03], b: [1.15, .1, 1.07, .36] },   // the default is a film grade: deeper contrast, teal shadows / warm skin, soft vignette
   film: { a: [.05, .04, .3, .055], b: [1, .25, .86, .32] },
   warm: { a: [.03, .02, .18, .035], b: [.5, .75, 1.05, .25] },
   cool: { a: [.03, .02, .2, .035], b: [.35, -.6, .92, .25] },
@@ -302,7 +302,7 @@ function measureHarmony(charCanvas) { // call right after renderer.render (same 
       const P = ps.map((v) => v / nps), Cc = cs.map((v) => v / ncs), Yp = .299 * P[0] + .587 * P[1] + .114 * P[2], Yc = .299 * Cc[0] + .587 * Cc[1] + .114 * Cc[2];
       if (Yp > .08) {
         HARM.eG = Math.min(1.1, Math.max(.68, Yp * 1.1 / Yc));
-        HARM.gS = P.map((v, k) => Math.min(1.15, Math.max(.88, (v / Yp) / (Cc[k] / Yc))));
+        HARM.gS = P.map((v, k) => Math.min(1.3, Math.max(.8, (v / Yp) / (Cc[k] / Yc))));
         HARM.skin = true;
       }
     }
@@ -838,10 +838,10 @@ function estimateLight(instant = false) {
 }
 function applyLight(dt) { // eased rig → three.js lights
   LRIG.step(dt); const c = LRIG.cur;
-  key.color.copy(c.keyC); key.intensity = c.key;
-  hemi.color.copy(c.skyC); hemi.groundColor.copy(c.groundC); hemi.intensity = c.amb;
-  rimL.color.copy(c.rimC); rimL.intensity = c.rim;
-  renderer.toneMappingExposure = c.expo; scene.environmentIntensity = c.env;
+  key.color.copy(c.keyC); key.intensity = c.key * 1.08;
+  hemi.color.copy(c.skyC); hemi.groundColor.copy(c.groundC); hemi.intensity = c.amb * .6;            // less flat fill → her face has shape
+  rimL.color.copy(c.rimC); rimL.intensity = Math.max(c.rim, .4) * 1.25; // always a little edge light, like a film kicker
+  renderer.toneMappingExposure = c.expo * .84; scene.environmentIntensity = c.env * .75;
   shadow.material.opacity = Math.min(.7, .12 + .55 * c.hard * Math.min(1, (c.key + c.amb) / 2.2));
   // direction: side from your face shading, height from the scene (sun high at noon, low at sunset, straight on for a flash)
   const el = c.elev * Math.PI / 180, az = Math.max(-1, Math.min(1, c.side)) * 1.15;
@@ -1143,7 +1143,8 @@ function draw(t) {
   const occ = S.hasMask && S.mode !== 'idle' && !!S.lm;          // you are always the front layer
   const blur = S.mode === 'idle' || !PL.D0 ? 0 : (Math.max(S.mode === 'photo' ? .7 : .35, Math.min(2.5, Math.max(0, (PL.D - PL.D0) / Math.max(PL.D0, .1) * 4))) + LRIG.cur.soft) * Math.max(1, Math.max(S.W, S.H) / 1400);
   const grain = S.mode === 'idle' ? 0 : S.mode === 'photo' && HARM.noise ? Math.max(.012, HARM.noise * 3.4) * (.85 + .15 * LRIG.cur.grain) : S.enh ? (.05 + .1 * (1 - Math.min(1, (S.lum ?? .5) / .6))) * .4 * LRIG.cur.grain : 0;
-  const look = S.mode === 'photo' ? LOOKS[S.look] || null : null, hK = S.noHarm ? 0 : S.mode === 'photo' ? 1 : S.mode === 'live' ? .7 : 0;
+  const lk0 = S.mode === 'idle' ? null : LOOKS[S.look] || null, look = lk0 && S.mode === 'live' ? { a: [lk0.a[0], lk0.a[1], lk0.a[2], 0], b: lk0.b } : lk0, // live preview shows the same grade (without the still grain)
+  hK = S.noHarm ? 0 : S.mode === 'photo' ? 1 : S.mode === 'live' ? .7 : 0;
   let done = false;
   if (COMP.ok) {
     try {
