@@ -118,6 +118,8 @@ function autoParams(st, kind) {
 let stillKind = 'native';
 const personC = document.createElement('canvas'), pctx = personC.getContext('2d'); // extra-sharp copy used only for your layer (stills)
 let personSrc = frame;
+let liveC = null, frameStale = false; // live: the enhanced camera picture stays on the GPU; the 2D copy in `frame` is refreshed only when something reads pixels
+function syncFrame() { if (liveC && frameStale) { fctx.drawImage(liveC, 0, 0); frameStale = false; } }
 
 // ---------------- GPU compositor: background → character (behind) → you (always in front, crisp edge) ----------------
 const COMP = (() => {
@@ -271,7 +273,7 @@ function statsOf(list) { const n = list.length / 3, m = [0, 0, 0], v = [0, 0, 0]
 function measureHarmony(charCanvas) { // call right after renderer.render (same task, so the WebGL canvas still holds the frame)
   const w = 96, h = Math.max(24, Math.round(96 * S.H / S.W));
   hmC.width = w; hmC.height = h; hmx.clearRect(0, 0, w, h); hmx.drawImage(charCanvas, 0, 0, w, h);
-  hfC.width = w; hfC.height = h; hfx.drawImage(frame, 0, 0, w, h);
+  syncFrame(); hfC.width = w; hfC.height = h; hfx.drawImage(frame, 0, 0, w, h);
   const cd = hmx.getImageData(0, 0, w, h).data, fd = hfx.getImageData(0, 0, w, h).data;
   let x0 = w, x1 = -1, y0 = h, y1 = -1; const ch = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (cd[i + 3] > 200) { ch.push(...ycc(cd[i] / 255, cd[i + 1] / 255, cd[i + 2] / 255)); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
@@ -860,7 +862,7 @@ const lightText = () => (LRIG.cur.label ? `แสง: ${LRIG.cur.label} · ~${LR
 // ---------------- sizes / frames ----------------
 function setSize(w, h) {
   w = Math.round(w); h = Math.round(h); S.W = w; S.H = h;
-  for (const c of [out, frame, cutC, srcC]) { c.width = w; c.height = h; } personSrc = frame;
+  for (const c of [out, frame, cutC, srcC]) { c.width = w; c.height = h; } personSrc = frame; liveC = null; frameStale = false;
   renderer.setSize(w, h, false); TRK.reset(); dirty = true;
 }
 function drawIdleBackdrop() {
@@ -876,18 +878,20 @@ function drawIdleBackdrop() {
 
 // ---------------- MediaPipe Pose ----------------
 let pose = null, poseInit = null, poseLive = null, resolver = null;
+// phones get the 'lite' tracker (about half the work per frame, 3 MB less to download); desktop and the app bundle keep 'full'. ?pose=full|lite overrides.
+const POSE_Q = /[?&]pose=(full|lite)/.exec(location.search), POSE_MC = POSE_Q ? (POSE_Q[1] === 'lite' ? 0 : 1) : (!window.PODM_APP && (navigator.maxTouchPoints > 1 || /iPhone|iPad|Android/i.test(navigator.userAgent)) ? 0 : 1);
 function ensurePose(live) {
   live = !!live;
   if (!poseInit) {
-    expect.push('pose_solution_packed_assets.data', 'pose_solution_simd_wasm_bin.wasm', 'pose_landmark_full.tflite');
+    expect.push('pose_solution_packed_assets.data', 'pose_solution_simd_wasm_bin.wasm', POSE_MC ? 'pose_landmark_full.tflite' : 'pose_landmark_lite.tflite');
     pose = new window.Pose({ locateFile: (f) => (window.PODM_MP_BASE || 'mp/') + f });
-    pose.setOptions({ modelComplexity: 1, smoothLandmarks: false, enableSegmentation: true, smoothSegmentation: false, minDetectionConfidence: .5, minTrackingConfidence: .5 });
+    pose.setOptions({ modelComplexity: POSE_MC, smoothLandmarks: false, enableSegmentation: true, smoothSegmentation: false, minDetectionConfidence: .5, minTrackingConfidence: .5 });
     poseLive = false;
     pose.onResults((r) => { if (resolver) { const fn = resolver; resolver = null; fn(r); } else onLive(r); });
     poseInit = pose.initialize();
   }
   return poseInit.then(() => {
-    if (live !== poseLive) { pose.setOptions({ modelComplexity: 1, smoothLandmarks: live, enableSegmentation: true, smoothSegmentation: live }); poseLive = live; }
+    if (live !== poseLive) { pose.setOptions({ modelComplexity: POSE_MC, smoothLandmarks: live, enableSegmentation: true, smoothSegmentation: live }); poseLive = live; }
   });
 }
 function takeResults(r, mirror, live) {
@@ -947,12 +951,13 @@ async function startLive() {
   video.muted = true; video.setAttribute('playsinline', ''); video.srcObject = stream;
   try { await video.play(); } catch { setHud('แตะหน้าจออีกครั้งเพื่อเริ่มกล้อง'); }
   await tuneCamera();
-  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, LIVE_MAX / Math.max(vw, vh));
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh));
   HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; FLR.hCal = false; FLR.h = 1.4; FLR.told = false; FLR.seenT = 0; if (!FLR.sim) FLR.ok = false;
   present = false; updateUI(); await modelReady; setHud('กำลังเตรียมตัวจับร่างกาย…');
   await ensurePose(true); loading = false; setHud('หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา'); liveLoop();
 }
-const LIVE_MAX = 1152; let caps = {}; // preview size; the photo itself is taken from the camera's full frame
+const PERF = { tier: 0, t: 0, max: [1152, 864, 720, 640], gap: [20, 30, 70, 110], harm: [900, 1400, 2000, 3000] };
+let caps = {}; // preview size; the photo itself is taken from the camera's full frame
 async function tuneCamera() { // ask for continuous autofocus / exposure / white balance where the browser allows it (Chrome Android)
   const tr = stream && stream.getVideoTracks()[0]; caps = {};
   try { caps = tr.getCapabilities ? tr.getCapabilities() : {}; } catch {}
@@ -971,7 +976,7 @@ function stopLive() { if (stream) { stream.getTracks().forEach((t) => t.stop());
 let poseEnd = 0;
 async function liveLoop() {
   if (S.mode !== 'live') return;
-  if (!busy && video.readyState >= 2 && performance.now() - poseEnd > 20) { busy = true; const t0 = performance.now(); try { await pose.send({ image: poseSrc(video, 512) }); } catch {} poseEnd = performance.now(); STATS.poseMs += (poseEnd - t0 - STATS.poseMs) * .15; STATS.fps += (1000 / Math.max(1, poseEnd - t0) - STATS.fps) * .1; busy = false; } // the 20 ms gap lets a picture frame through between two body reads
+  if (!busy && video.readyState >= 2 && performance.now() - poseEnd > PERF.gap[PERF.tier]) { busy = true; const t0 = performance.now(); try { await pose.send({ image: poseSrc(video, 512) }); } catch {} poseEnd = performance.now(); STATS.poseMs += (poseEnd - t0 - STATS.poseMs) * .15; STATS.fps += (1000 / Math.max(1, poseEnd - t0) - STATS.fps) * .1; busy = false; } // the 20 ms gap lets a picture frame through between two body reads
   requestAnimationFrame(liveLoop);
 }
 let liveN = 0;
@@ -982,20 +987,21 @@ function onLive(r) {
   if (found) { if (!present) { present = true; if (now - lastSeen > 8000 || !lastSeen) { STATS.entrances++; startEnter(); } } lastSeen = now; }
   else { STATS.lost++; if (present && now - lastSeen > 4000) { present = false; S.lm = null; S.hasMask = false; TRK.reset(); PL.init = false; } if (now - lastSeen > 8000) resetLocks(); }
   if (++liveN % 10 === 0) estimateLight();
-  if (liveN % 5 === 0) setHud2(`${found ? (PL.modeLock === 'selfie' ? 'เซลฟี่' : PL.modeLock === 'side' ? 'เต็มตัว' : 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}${` · ภาพ ${STATS.draw.toFixed(0)}/วิ · จับร่าง ${STATS.poseMs.toFixed(0)}ms · GPU ${COMP.ok ? 'ok' : 'ปิด'}/${ENH.ok ? 'ok' : 'ปิด'} · ${S.W}×${S.H}`}${floorOn() ? ` · พื้น: กล้องสูง ${FLR.h.toFixed(2)} ม.${FLR.hCal ? ' (วัดจากเท้า)' : ''}${FLR.pin ? ' · ปักจุดแล้ว' : ''}` : ''}`);
+  if (liveN % 5 === 0) setHud2(`${found ? (PL.modeLock === 'selfie' ? 'เซลฟี่' : PL.modeLock === 'side' ? 'เต็มตัว' : 'เห็นตัวคุณ') + (PL.dist ? ` · ห่าง ${PL.dist.toFixed(1)} ม.` : '') : 'ยังไม่เห็นตัวคน'} · ${lightText()}${` · ภาพ ${STATS.draw.toFixed(0)}/วิ · จับร่าง ${STATS.poseMs.toFixed(0)}ms(${POSE_MC ? 'full' : 'lite'}) · ระดับ ${PERF.tier} · GPU ${COMP.ok ? 'ok' : 'ปิด'}/${ENH.ok ? 'ok' : 'ปิด'} · ${S.W}×${S.H}`}${floorOn() ? ` · พื้น: กล้องสูง ${FLR.h.toFixed(2)} ม.${FLR.hCal ? ' (วัดจากเท้า)' : ''}${FLR.pin ? ' · ปักจุดแล้ว' : ''}` : ''}`);
 }
 function grabVideo() {
   const vw = video.videoWidth, vh = video.videoHeight; // phone rotated → follow the new aspect
-  if (vw && vh && Math.abs(vw / vh - S.W / S.H) > .05) { const sc = Math.min(1, LIVE_MAX / Math.max(vw, vh)); setSize(vw * sc, vh * sc); }
-  if (S.enh && ENH.ok && vw) {
+  if (vw && vh && Math.abs(vw / vh - S.W / S.H) > .05) { const sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh)); setSize(vw * sc, vh * sc); }
+  if (S.enh && ENH.ok && vw && PERF.tier < 3) {
     try {
       if (liveN % 10 === 0 || !EP.ready) { // re-measure the light, then ease toward it (no flicker)
         const P = autoParams(measure(video), 'live'); if (!EP.ready) Object.assign(EP, P, { ready: true }); EP.tgt = P; EP.rad = 1; EP.thr = P.thr;
       }
       if (EP.tgt) for (const k of ['bp', 'wp', 'gam', 'sat', 'shp']) EP[k] += (EP.tgt[k] - EP[k]) * .08;
-      fctx.drawImage(ENH.draw(video, vw, vh, S.mirror, EP), 0, 0); personSrc = frame; return;
+      liveC = ENH.draw(video, vw, vh, S.mirror, EP); frameStale = true; if (!COMP.ok) syncFrame(); personSrc = frame; return;
     } catch {}
   }
+  liveC = null; frameStale = false;
   fctx.save(); if (S.mirror) { fctx.translate(S.W, 0); fctx.scale(-1, 1); } fctx.drawImage(video, 0, 0, S.W, S.H); fctx.restore(); }
 const STILL_MAX = 2560; // final photo size cap (safe for iPhone canvas memory)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1073,7 +1079,7 @@ async function shoot() { // instant: the moment you press is the photo
   const keepLm = S.lm; setSize(cw * sc, ch * sc);
   sctx.save(); if (mir) { sctx.translate(S.W, 0); sctx.scale(-1, 1); } sctx.imageSmoothingQuality = 'high'; sctx.drawImage(still, cx, cy, cw, ch, 0, 0, S.W, S.H); sctx.restore();
   how = `${how} · กล้อง ${sw}×${sh}`;
-  stopLive(); stillKind = 'stream'; enhanceStill(); STATS.shotMs = Math.round(performance.now() - tPress); S.lm = keepLm; S.mode = 'photo'; S.mirror = false; present = true; PL.alpha = 1; PL.keepLocks = true; updateUI(); setHud('กำลังเก็บรายละเอียด…');
+  liveC = null; frameStale = false; stopLive(); stillKind = 'stream'; enhanceStill(); STATS.shotMs = Math.round(performance.now() - tPress); S.lm = keepLm; S.mode = 'photo'; S.mirror = false; present = true; PL.alpha = 1; PL.keepLocks = true; updateUI(); setHud('กำลังเก็บรายละเอียด…');
   S.shotFront = S.facing === 'user'; measureNoise(); estimateLight(true); try { const r = await detectStill(frame); takeResults(r, false); afterDetect(); } finally { shooting = false; harmDirty = true; }
   estimateLight(true); setHud2(`รูป ${S.W}×${S.H} · ${how} · ${lightText()}`); dirty = true;
 }
@@ -1148,7 +1154,7 @@ function draw(t) {
   updateFace(t, Math.min(.1, Math.max(.001, t - (FACE.lastT || t)))); FACE.lastT = t;
   applyLight(Math.min(.25, Math.max(.001, t - (LRIG.lastT || t)))); LRIG.lastT = t;
   renderer.render(scene, camera);
-  if (rig.visible && S.mode !== 'idle' && (harmDirty || performance.now() - HARM.t > (S.mode === 'photo' ? 400 : 900))) { try { measureHarmony(renderer.domElement); } catch { HARM.ok = false; } harmDirty = false; }
+  if (rig.visible && S.mode !== 'idle' && (harmDirty || performance.now() - HARM.t > (S.mode === 'photo' ? 400 : PERF.harm[PERF.tier]))) { try { measureHarmony(renderer.domElement); } catch { HARM.ok = false; } harmDirty = false; }
   const occ = S.hasMask && S.mode !== 'idle' && !!S.lm;          // you are always the front layer
   const blur = S.mode === 'idle' || !PL.D0 ? 0 : (Math.max(S.mode === 'photo' ? .7 : .35, Math.min(2.5, Math.max(0, (PL.D - PL.D0) / Math.max(PL.D0, .1) * 4))) + LRIG.cur.soft) * Math.max(1, Math.max(S.W, S.H) / 1400);
   const grain = S.mode === 'idle' ? 0 : S.mode === 'photo' && HARM.noise ? Math.max(.012, HARM.noise * 3.4) * (.85 + .15 * LRIG.cur.grain) : S.enh ? (.05 + .1 * (1 - Math.min(1, (S.lum ?? .5) / .6))) * .4 * LRIG.cur.grain : 0;
@@ -1157,12 +1163,13 @@ function draw(t) {
   let done = false;
   if (COMP.ok) {
     try {
-      octx.drawImage(COMP.draw({ frame, person: personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .3, look, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() }), 0, 0);
+      const gsrc = S.mode === 'live' && liveC ? liveC : frame;
+      octx.drawImage(COMP.draw({ frame: gsrc, person: personSrc === frame ? gsrc : personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .3, look, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() }), 0, 0);
       done = true;
     } catch { done = false; }
   }
   if (!done) { // 2D fallback
-    octx.drawImage(frame, 0, 0);
+    syncFrame(); octx.drawImage(frame, 0, 0);
     if (rig.visible) drawCharacter(t);
     if (occ) {
       cctx.save(); cctx.globalCompositeOperation = 'copy'; if (S.maskMir) { cctx.translate(S.W, 0); cctx.scale(-1, 1); } cctx.drawImage(maskC, 0, 0, S.W, S.H); cctx.restore();
@@ -1183,6 +1190,10 @@ function loop(now) {
   if (!animate && !dirty) return;
   if (S.mode === 'live') grabVideo();
   draw(now / 1000); dirty = false;
+  if (S.mode === 'live' && !shooting && liveN > 15) { // (once the tracker is warmed up) every 3 s: under 17 pictures a second → step down one level (never back up: no see-sawing)
+    if (!PERF.t) PERF.t = now + 2500;
+    else if (now - PERF.t > 3000) { PERF.t = now; if (STATS.draw < 17 && PERF.tier < 3) { PERF.tier++; const vw = video.videoWidth, vh = video.videoHeight; if (vw && vh) { const sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh)), keep = S.lm; setSize(vw * sc, vh * sc); S.lm = keep; } } }
+  } else PERF.t = 0;
   if (STATS.drawT) STATS.draw += (1000 / Math.max(1, now - STATS.drawT) - STATS.draw) * .1; STATS.drawT = now; // pictures per second actually drawn
 }
 
@@ -1276,4 +1287,4 @@ modelReady.then(() => {
   startPop(); requestAnimationFrame(loop);
   ensurePose(false).then(() => { if (loading && S.mode === 'idle') { loading = false; setHud('พร้อมถ่าย · ตัวจับร่างกายโหลดเสร็จแล้ว'); } loading = false; }).catch(() => setHud('โหลดตัวจับร่างกายไม่สำเร็จ ลองรีเฟรช'));
 }).catch(() => setHud('โหลดโมเดลน้องไม่สำเร็จ ลองรีเฟรช'));
-window.__podm = { FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
+window.__podm = { PERF, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
