@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=33';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=33';
+import { createFace } from './face.js?v=34';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=34';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -1387,7 +1387,7 @@ function pace() {
   const s = Math.round(sec / km); return `${Math.floor(s / 60)}'${String(s % 60).padStart(2, '0')}"`;
 }
 function drawCard() { // the run, laid over the bottom of the photo like a story: place · big distance · time / pace / heart · reward pill · route · PODM
-  const W = S.W, H = S.H, u = Math.min(W / 100, H / 172), x = octx, L = 6 * u; // sized for a tall story frame; on a squarer photo it shrinks so it stays in the bottom third
+  const W = S.W, H = S.H, u = Math.min(W / 100, H / 150), x = octx, L = 6 * u; // the story layout of the reference (big distance · time / pace / heart); on a 3:4 photo only a little smaller, so it keeps the same proportions
   x.save();
   const g = x.createLinearGradient(0, H - 64 * u, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.4, 'rgba(0,0,0,.26)'); g.addColorStop(1, 'rgba(0,0,0,.66)');
   x.fillStyle = g; x.fillRect(0, H - 64 * u, W, 64 * u);
