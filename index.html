@@ -23,6 +23,7 @@ button,input{font:inherit;color:inherit}
 
 .stage{position:fixed;inset:0;display:grid;place-items:center;background:#0b0b0c}
 #out{display:block;max-width:100%;max-height:100dvh;width:auto;height:auto;touch-action:auto}
+body[data-mode=live] #out,body[data-mode=photo] #out{touch-action:none}
 .stage.edit #out{touch-action:none;cursor:grab}
 body[data-mode=photo] .stage{padding:calc(var(--sat) + 6px) 0 calc(var(--sab) + 164px)}
 body[data-mode=photo] #out{max-height:calc(100dvh - var(--sat) - var(--sab) - 170px);border-radius:18px}
@@ -252,7 +253,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
     </div>
   <label class="sw" style="margin-top:8px"><span>วัดพื้นด้วย AR<small>สแกนพื้นก่อน (กวาดกล้องซ้าย–ขวา) แล้วแตะพื้นที่สแกนแล้วเพื่อวางน้อง · ใช้ได้ทั้งกล้องหน้าและหลัง</small></span><input type="checkbox" id="tFloor" checked></label>
   <h3>ขนาดน้อง <span id="sizeV">100%</span></h3>
-  <input type="range" id="size" min="60" max="140" value="100" aria-label="ขนาดน้อง">
+  <input type="range" id="size" min="40" max="220" value="100" aria-label="ขนาดน้อง">
 
   <h3>แสงบนตัวน้อง <span style="font-weight:400">(ปกติอ่านจากกล้องเอง)</span></h3>
   <div class="chips" id="cLight">
@@ -327,7 +328,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   $('bGal').addEventListener('click', () => $('bPick').click());
   $('sMood').addEventListener('click', () => { const open = B.classList.contains('tray-open'); if (open) tray(false); else { setTab('mood'); tray(true); } });
   $('sMore').addEventListener('click', () => sheet(true));
-  { let lastTap = 0; $('out').addEventListener('pointerup', (e) => { if (B.dataset.mode !== 'live') return; const t = e.timeStamp; if (t - lastTap < 320) { lastTap = 0; $('bFlip').click(); } else lastTap = t; }); } // double-tap the picture: flip the camera
+  // double-tap the picture flips the camera: handled with the other touch gestures in app.js
   new MutationObserver(() => { if (B.dataset.mode === 'live') requestAnimationFrame(syncWheel); }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
   // status pill: appears when it has something new to say, then gets out of the way
   const hud = $('hud'); let ht = 0;
@@ -339,6 +340,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=35"></script>
+<script type="module" src="app.js?v=36"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=35';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=35';
+import { createFace } from './face.js?v=36';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=36';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -849,6 +849,7 @@ const HCAL = { feet: [], body: [], msg: 0, t0: 0 };
 function hReset() { HCAL.feet.length = 0; HCAL.body.length = 0; HCAL.msg = 0; HCAL.t0 = performance.now(); FLR.h = 1.4; FLR.hCal = 0; }
 const median = (a) => { const b = [...a].sort((x, y) => x - y), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; };
 function hPush(hy, feet) {
+  if (FLR.pin) return; // once she is put down the measured height stands still: re-measuring it would make her grow and shrink on the spot
   if (!(hy > .35 && hy < 2.4)) return;
   const L = feet ? HCAL.feet : HCAL.body; L.push(hy); if (L.length > 45) L.shift();
   const useFeet = HCAL.feet.length >= 6, src = useFeet ? HCAL.feet : HCAL.body; if (src.length < (useFeet ? 6 : 10)) return;
@@ -861,7 +862,7 @@ const gridC = document.createElement('canvas'), gctx = gridC.getContext('2d');
 // Scan first, place after. While the camera sweeps the ground, every half-metre square it has actually looked at is recorded;
 // she may only be put down on ground that was scanned, and the time spent scanning is also when the camera height gets measured.
 const SCAN = { cells: new Map(), done: false, active: false, t0: 0, seen: 0, yaw0: null, yawMin: 0, yawMax: 0, prog: 0, doneT: 0 };
-const CELL = .5, SCAN_NEED = 80, SCAN_SWEEP = .44; // squares to see (≈ 20 m²) and how far to turn (≈ 25°) for a full scan
+const CELL = .5, SCAN_NEED = 104, SCAN_SWEEP = .56; // squares to see (≈ 20 m²) and how far to turn (≈ 25°) for a full scan
 function scanReset() { SCAN.cells.clear(); SCAN.done = false; SCAN.active = false; SCAN.t0 = 0; SCAN.seen = 0; SCAN.yaw0 = null; SCAN.yawMin = SCAN.yawMax = 0; SCAN.prog = 0; }
 const cellKey = (x, z) => Math.round(x / CELL) + ',' + Math.round(z / CELL);
 const scanned = (P) => SCAN.cells.has(cellKey(P.x, P.z));
@@ -908,6 +909,14 @@ function drawFloor() { // live preview only — never part of the photo
       else { x.fillStyle = `rgba(255,255,255,${(SCAN.done ? .05 : .1) * fade})`; x.fill(); x.strokeStyle = `rgba(255,255,255,${(SCAN.done ? .5 : .62) * fade})`; x.lineWidth = Math.max(1.4, .26 * u); x.stroke(); } }
   }
   x.setLineDash([]);
+  if (!FLR.pin && !selfieCam && (SCAN.active || (SCAN.done && now - SCAN.doneT < 900))) { // the look of a room being scanned: points on the ground it has found, and a light band sweeping over them
+    const k = SCAN.done ? Math.max(0, 1 - (now - SCAN.doneT) / 900) : 1, ph = (now % 1900) / 1900, sy = H * (.26 + .72 * ph);
+    for (const [key, t] of SCAN.cells) { const c = key.split(','), cx = c[0] * CELL, cz = c[1] * CELL; if (Math.hypot(cx, cz) > 5.6) continue;
+      worldToCam(P.set(cx, -h, cz), a); const p = camToPx(a); if (!p) continue; const near = Math.max(0, 1 - Math.abs(p.y - sy) / (9 * u)), age = Math.min(1, (now - t) / 500);
+      x.beginPath(); x.arc(p.x, p.y, (.34 + .5 * near + .5 * (1 - age)) * u, 0, 7); x.fillStyle = near > .05 || age < 1 ? `rgba(236,203,120,${(.55 + .45 * near) * k})` : `rgba(255,255,255,${.55 * k})`; x.fill(); }
+    const g = x.createLinearGradient(0, sy - 9 * u, 0, sy + 1.2 * u); g.addColorStop(0, 'rgba(236,203,120,0)'); g.addColorStop(.85, `rgba(236,203,120,${.2 * k})`); g.addColorStop(1, `rgba(255,244,214,${.75 * k})`);
+    x.fillStyle = g; x.fillRect(0, sy - 9 * u, W, 10.2 * u);
+  }
   const aim = pxToFloor(W / 2, H * .64, 6); FLR.hit = !!aim;
   if (!FLR.pin && aim && fade > 0 && SCAN.done) { // aiming ring: this is where a tap in the middle would put her
     ringAt(aim.x, aim.z, .28); x.strokeStyle = 'rgba(201,162,74,.95)'; x.lineWidth = Math.max(2, .5 * u); x.stroke();
@@ -965,7 +974,7 @@ function metrics() {
 }
 const PL = { X: 0, Y: 0, D: 3, yaw: 0, tilt: 0, side: 'right', init: false, mode: 'side', D0: 0, hugT: null, reveal: false, revealBone: null, behind: false, alpha: 1, revealA: 0, modeLock: null, modeCand: null, modeT: 0, sideLock: null, sideCand: null, sideT: 0, keepLocks: false, lightX: -.6, lightY: .5, lastT: 0, dist: 0, distT: 0, switchT0: -1e9, prevMode: null };
 const PF = { x: new OneEuro(.9, 1.2), y: new OneEuro(.9, 1.2), d: new OneEuro(.6, .8), yaw: new OneEuro(.8, .5) };
-const resetLocks = () => { PL.modeLock = PL.modeCand = PL.sideLock = PL.sideCand = null; PL.keepLocks = false; PL.dist = 0; };
+const resetLocks = () => { PL.modeLock = PL.modeCand = PL.sideLock = PL.sideCand = null; PL.keepLocks = false; PL.dist = 0; PL.dKeep = 0; PL.dKey = null; };
 // distance lock: closer than SELFIE_IN → selfie, farther than FULL_OUT → full body, in between keep what we have
 const SELFIE_IN = 1.25, FULL_OUT = 1.6, MODE_HOLD = 700;
 let enterT0 = -1e9, poseT0 = -1e9, present = false, lastSeen = 0;
@@ -1049,14 +1058,27 @@ function place(smooth) {
       if (A) hPush(A[2] - camToWorld(toW(A[0], A[1], D0), _fc).y, false);
     }
   }
+  // her size on screen is held: it follows your distance only when that really changed (>14 % for half a second), never frame by frame
+  if (m && mode !== 'idle' && (S.mode === 'live' || PL.keepLocks)) {
+    const key = mode + side;
+    if (S.mode === 'live') {
+      if (PL.dKey !== key || !PL.dKeep) { PL.dKeep = D; PL.dKey = key; PL.dKeepT = 0; }
+      else if (Math.abs(Math.log(D / PL.dKeep)) > Math.log(1.14)) { if (!PL.dKeepT) PL.dKeepT = now; if (now - PL.dKeepT > 500) { PL.dKeep = D; PL.dKeepT = 0; } }
+      else PL.dKeepT = 0;
+    }
+    if (PL.dKeep && PL.dKey === key) { const r = PL.dKeep / D; X *= r; Y *= r; D = PL.dKeep; }
+  }
   if (flr && FLR.pin) { // she stands on the spot you tapped, whoever is or isn't in the picture
     const c = worldToCam(pinWorld(_fc), _fc);
     if (c.z < -.3) { X = c.x; Y = c.y; D = -c.z; mode = 'pin'; PL.hugT = null; PL.reveal = false; side = m ? (X > ((m.minX + m.maxX) / 2 - W / 2) * D0 / f ? 'right' : 'left') : (X >= 0 ? 'right' : 'left'); }
   }
+  if (S.lock && mode !== 'idle' && mode !== 'pin') { // locked where you tapped: she stays at that place and size in the picture, whatever you do
+    X = S.lock.X; Y = S.lock.Y; D = S.lock.D; side = S.lock.side; if (!(S.lock.selfie && mode === 'selfie')) mode = 'pin'; PL.hugT = null; PL.reveal = false;
+  }
   X += S.drag.x * D / f; Y -= S.drag.y * D / f;
   // slide in from the edge of the frame (smooth — no hops)
   const k = Math.min(1, (now - enterT0) / (REDUCED ? 1 : 900));
-  if (k < 1 && S.mode !== 'idle') {
+  if (k < 1 && S.mode !== 'idle' && !S.lock && mode !== 'pin') {
     const e = 1 - Math.pow(1 - k, 3), edgeX = (side === 'right' ? 1 : -1) * ((W / 2) * D / f + .5 * s);
     X = edgeX + (X - edgeX) * e;
   }
@@ -1199,7 +1221,7 @@ async function usePhoto(file) {
   try { await img.decode(); } catch { setHud('เปิดไฟล์รูปนี้ไม่ได้ ลองรูป JPG หรือ PNG'); return; }
   const sc = Math.min(1, STILL_MAX / Math.max(img.naturalWidth, img.naturalHeight)); stillKind = 'native'; AI.shot = (AI.shot || 0) + 1;
   setSize(img.naturalWidth * sc, img.naturalHeight * sc); sctx.drawImage(img, 0, 0, S.W, S.H); URL.revokeObjectURL(url); enhanceStill();
-  S.mode = 'photo'; S.mirror = false; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); FLR.pin = null; FLR.frozen = null;
+  S.mode = 'photo'; S.mirror = false; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; S.lock = null; PL.init = false; resetLocks(); FLR.pin = null; FLR.frozen = null;
   S.shotFront = false; measureNoise(); harmDirty = true; estimateLight(true); updateUI(); await modelReady;
   if (!loading) setHud('กำลังหาตัวคนในรูป…');
   const r = await detectStill(frame); loading = false;
@@ -1220,7 +1242,7 @@ async function startLive() {
   try { await video.play(); } catch { setHud('แตะหน้าจออีกครั้งเพื่อเริ่มกล้อง'); }
   await tuneCamera();
   const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh));
-  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; hReset(); scanReset(); HCAL.said = 0; if (!FLR.sim) FLR.ok = false;
+  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; S.lock = null; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; hReset(); scanReset(); HCAL.said = 0; if (!FLR.sim) FLR.ok = false;
   present = false; updateUI(); await modelReady; setHud('กำลังเตรียมตัวจับร่างกาย…');
   await ensurePose(true); loading = false; setHud(S.facing === 'user' ? 'หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา' : 'เล็งไปที่คนที่จะถ่าย แล้วน้องจะเข้ามาหา'); liveT0 = performance.now(); watchVideoFrames();
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (S.mode === 'live') wake = l; else l.release(); }).catch(() => {}); } catch {}
@@ -1558,7 +1580,7 @@ function updateUI() {
   document.body.dataset.mode = S.mode; aiUI();
   $('cta').hidden = !idle; $('bLive').hidden = !CAN_LIVE; $('bCam').classList.toggle('gold', !CAN_LIVE);
   $('bShot').hidden = !live; $('bFlip').hidden = !live; if ($('bNative')) $('bNative').hidden = !live;
-  $('bSave').hidden = !photo; $('bNew').hidden = idle; $('bReset').hidden = !(photo || (live && FLR.pin));
+  $('bSave').hidden = !photo; $('bNew').hidden = idle; $('bReset').hidden = !(photo || (live && (FLR.pin || S.lock || S.drag.x || S.drag.y)));
   $('bShare').hidden = !(photo && IS_TOP && navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
   stageEl.classList.toggle('edit', photo);
   dirty = true;
@@ -1601,21 +1623,50 @@ $('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'u
 $('bAI').onclick = aiRun;
 $('bSave').onclick = save; $('bShare').onclick = share;
 $('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { askMotion(); startLive(); return; } goIdle(); };
-$('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
+$('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (S.lock) { S.lock = null; PL.switchT0 = performance.now(); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
 let drag = null;
 let ring = null;
-out.addEventListener('pointerdown', async (e) => {
-  if (S.mode === 'live') { const b = out.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width, ny = (e.clientY - b.top) / b.height;
-    ring = { x: nx * S.W, y: ny * S.H, t: performance.now() };
-    if (floorOn() && (FLR.pin || !floorBusy())) { const px = nx * S.W, py = ny * S.H, m = S.m, onYou = m && px > m.minX && px < m.maxX && py < m.floorY - .12 * m.ppm; // a tap on yourself is a focus tap
-      const P = onYou ? null : pxToFloor(px, py);
-      if (P && !SCAN.done) { setHud('ขอสแกนพื้นให้เสร็จก่อนนะ · กวาดกล้องช้าๆ ให้เห็นพื้นรอบๆ'); return; }
-      if (P && !scanned(P)) { setHud('ตรงนั้นยังไม่ได้สแกน · แตะในช่องตารางที่สแกนแล้ว'); return; }
-      if (P) { setPin(P); setHud('น้องยืนตรงนี้แล้ว · แตะพื้นจุดอื่นเพื่อย้าย'); focusAt(nx, ny); return; } }
-    const ok = await focusAt(nx, ny); setHud(ok ? 'โฟกัสตรงที่แตะแล้ว' : 'เครื่องนี้ปรับโฟกัสเองอัตโนมัติ'); return; }
-  if (S.mode !== 'photo') return; drag = { x: e.clientX, y: e.clientY, ox: S.drag.x, oy: S.drag.y }; out.setPointerCapture(e.pointerId); });
-out.addEventListener('pointermove', (e) => { if (!drag) return; const k = S.W / out.getBoundingClientRect().width; S.drag = { x: drag.ox + (e.clientX - drag.x) * k, y: drag.oy + (e.clientY - drag.y) * k }; dirty = true; });
-const endDrag = () => { drag = null; };
+// Touch on the picture, before the shot and after it:
+//   tap            → she is locked at that spot (on the scanned floor: pinned to the ground there; otherwise: held at that place in the frame)
+//   one finger drag → slide her
+//   two fingers     → pinch her bigger / smaller (the size then stays exactly what you set)
+const PTS = new Map(); let pinch = null, lastTapT = 0;
+const userSize = (v) => { S.size = Math.min(2.2, Math.max(.4, v)); const el = $('size'); if (el) { el.value = Math.round(S.size * 100); $('sizeV').textContent = Math.round(S.size * 100) + '%'; } dirty = true; };
+function lockAt(px, py) { // hold her at this point of the frame (feet there; in a close selfie: her head)
+  if (!PL.init || !rig.visible) return false;
+  const W = S.W, H = S.H, f = .6 * Math.hypot(W, H), D = PL.D, selfie = PL.mode === 'selfie', up = selfie ? CHAR_H * S.size * .82 : 0;
+  const ax = W / 2 + PL.X * f / D, ay = H / 2 - (PL.Y + up) * f / D;
+  S.lock = { X: PL.X + (px - ax) * D / f, Y: PL.Y - (py - ay) * D / f, D, side: PL.side, selfie }; S.drag = { x: 0, y: 0 };
+  PL.switchT0 = performance.now(); snd('hello'); updateUI(); dirty = true; return true;
+}
+function tapAt(e) {
+  const b = out.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width, ny = (e.clientY - b.top) / b.height, px = nx * S.W, py = ny * S.H;
+  ring = { x: px, y: py, t: performance.now() };
+  let P = null; if (floorOn() && (FLR.pin || !floorBusy()) && SCAN.done) { P = pxToFloor(px, py); if (P && !scanned(P)) P = null; }
+  if (P) { S.lock = null; S.drag = { x: 0, y: 0 }; setPin(P); setHud('ล็อกน้องไว้ตรงนี้แล้ว · ลากเพื่อขยับ · ถ่าง/หุบสองนิ้วเพื่อย่อขยาย'); }
+  else if (lockAt(px, py)) { if (FLR.pin) setPin(null); setHud('ล็อกน้องไว้ตรงนี้แล้ว · ลากเพื่อขยับ · ถ่าง/หุบสองนิ้วเพื่อย่อขยาย'); }
+  focusAt(nx, ny);
+}
+out.addEventListener('pointerdown', (e) => {
+  if (S.mode !== 'live' && S.mode !== 'photo') return;
+  PTS.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { out.setPointerCapture(e.pointerId); } catch {}
+  if (PTS.size === 2) { const [a, c] = [...PTS.values()]; pinch = { d: Math.hypot(a.x - c.x, a.y - c.y) || 1, s: S.size }; drag = null; return; }
+  if (PTS.size > 2) return;
+  drag = { x: e.clientX, y: e.clientY, ox: S.drag.x, oy: S.drag.y, moved: false, t: performance.now() };
+});
+out.addEventListener('pointermove', (e) => {
+  if (PTS.has(e.pointerId)) PTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && PTS.size >= 2) { const [a, c] = [...PTS.values()]; userSize(pinch.s * Math.hypot(a.x - c.x, a.y - c.y) / pinch.d); return; }
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved) { if (Math.hypot(dx, dy) < 9) return; drag.moved = true; }
+  const k = S.W / out.getBoundingClientRect().width; S.drag = { x: drag.ox + dx * k, y: drag.oy + dy * k }; dirty = true;
+});
+const endDrag = (e) => {
+  PTS.delete(e.pointerId);
+  if (pinch) { if (PTS.size < 2) { pinch = null; saveSettings(); setHud(`ขนาดน้อง ${Math.round(S.size * 100)}%`); } drag = null; return; }
+  if (drag && e.type === 'pointerup') { if (!drag.moved && performance.now() - drag.t < 500 && S.mode === 'live') { const t = performance.now(); if (t - lastTapT < 320) { lastTapT = 0; $('bFlip').click(); } else { lastTapT = t; tapAt(e); } } else if (drag.moved) updateUI(); } // a quick second tap flips the camera (never the two fingers of a pinch lifting)
+  drag = null;
+};
 out.addEventListener('pointerup', endDrag); out.addEventListener('pointercancel', endDrag);
 document.addEventListener('visibilitychange', () => { dirty = true; });
 
