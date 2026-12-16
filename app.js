@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=27';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=27';
+import { createFace } from './face.js?v=28';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=28';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -1452,6 +1452,7 @@ function loop(now) {
   const animate = live || idle || pop < 1 || busyAnim || now < animUntil;
   if (S.mode !== 'photo') { FLAT.c = null; FLAT.sig = ''; }
   else { const sg = aiSig();
+    if (dirty || shooting) FLAT.hashT = performance.now(); // something just changed and is not on screen yet: the stand-still clock starts over
     if (shooting) FLAT.t0 = now; // still being finished (sharpest frame, body re-read): the clock for "settled" starts after that
     if (sg !== FLAT.sig) { FLAT.first = FLAT.shot !== AI.shot; FLAT.shot = AI.shot; FLAT.sig = sg; FLAT.c = null; FLAT.t0 = now; FLAT.hashT = performance.now(); }
     else if (!FLAT.c && !S.ai && !S.skel && !AI.busy && !shooting && now - FLAT.t0 > 500 && performance.now() - (FLAT.hashT || 0) > 900 && (stillKind === 'stream' || (S.lm && rig.visible && PL.alpha > .98) || now - FLAT.t0 > 8000)) flatten(now); }
