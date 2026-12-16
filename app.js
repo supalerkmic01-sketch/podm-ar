@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=23';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=23';
+import { createFace } from './face.js?v=24';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=24';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -268,6 +268,14 @@ const LOOKS = { // a: [lift blacks, roll highlights, S-curve, shared grain]  b: 
   mono: { a: [.04, .03, .38, .06], b: [0, 0, 0, .34] },
   none: null,
 };
+// After the shot the picture is baked: character + photo become one layer (she cannot shift, blink or re-light afterwards).
+// Changing the pose, face or filter in the review un-bakes it for a moment and bakes the new picture.
+const FLAT = { c: null, hold: null, holdT: 0, sig: '', t0: 0, first: true, shot: -1 };
+function holdShot() { try { if (S.mode === 'live') grabVideo(); AI.cap = true; try { draw(performance.now() / 1000); } finally { AI.cap = false; } const c = document.createElement('canvas'); c.width = S.W; c.height = S.H; c.getContext('2d').drawImage(out, 0, 0); FLAT.hold = c; FLAT.holdT = performance.now(); dirty = true; } catch { FLAT.hold = null; } }
+function flatten(now) {
+  AI.cap = true; try { draw(now / 1000); } finally { AI.cap = false; }
+  const c = document.createElement('canvas'); c.width = S.W; c.height = S.H; c.getContext('2d').drawImage(out, 0, 0); FLAT.c = c; FLAT.hold = null; dirty = true;
+}
 // "แต่งด้วย AI": the finished photo (without the stats card) goes to our Cloudflare Worker, an image model re-lights the character into the scene, the answer replaces the picture.
 // Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
 const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
@@ -1286,6 +1294,7 @@ async function boostResolution(tr) { // ask the sensor for its largest video siz
 let shooting = false, harmDirty = true;
 async function shoot() { // instant: the moment you press is the photo
   if (shooting || S.mode !== 'live') return; shooting = true; flash(); snd('shutter'); setTimeout(() => snd('yay'), 450); const tPress = performance.now();
+  holdShot();
   const aspect = S.W / S.H, mir = S.mirror, roi = faceRoi(); FLR.frozen = floorOn() ? { q: FLR.q.clone(), mir } : null; // the photo keeps the ground exactly as it was measured
   const still = await bestFrame(3, roi, true, 90);   // this frame + up to two more within 90 ms, keep the sharpest
   let how = 'ถ่ายทันที';
@@ -1375,6 +1384,11 @@ function drawCharacter(t) {
   octx.globalAlpha = PL.alpha; octx.drawImage(cutC, 0, 0); octx.globalAlpha = 1;
 }
 function draw(t) {
+  if (S.mode === 'photo' && FLAT.c) { // the finished photo is one flat picture: nothing in it is re-rendered or moves any more
+    octx.drawImage(FLAT.c, 0, 0, S.W, S.H); if (AI.cap) return;
+    if (AI.img && AI.on) octx.drawImage(AI.img, 0, 0, S.W, S.H);
+    if (S.card) drawCard(); return;
+  }
   if (!model) return;
   const f = place(S.mode === 'live');
   if (pop < 1) { pop = Math.min(1, (performance.now() - popT0) / 520); }
@@ -1412,9 +1426,10 @@ function draw(t) {
       octx.drawImage(cutC, 0, 0);
     }
   }
+  if (AI.cap) return;                                       // a clean picture (for baking / the AI): no ring, no floor grid, no card
+  if (FLAT.hold) { octx.drawImage(FLAT.hold, 0, 0, S.W, S.H); if (S.mode === 'photo' && S.card) drawCard(); return; } // shutter pressed: the last picture stands still (grid gone) while the photo is finished behind it
   if (ring && S.mode === 'live' && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
   if (S.mode === 'live' && floorOn()) drawFloor(); else FLR.hit = false;
-  if (AI.cap) return;                                       // a clean picture for the AI: no card, no overlays
   if (AI.img && AI.on && S.mode === 'photo') octx.drawImage(AI.img, 0, 0, S.W, S.H);
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
@@ -1430,6 +1445,12 @@ function loop(now) {
   const busyAnim = performance.now() - enterT0 < 1100 || performance.now() - poseT0 < 450;
   const live = S.mode === 'live', idle = S.mode === 'idle';
   const animate = live || idle || pop < 1 || busyAnim || now < animUntil;
+  if (S.mode !== 'photo') { FLAT.c = null; FLAT.sig = ''; }
+  else { const sg = aiSig();
+    if (shooting) FLAT.t0 = now; // still being finished (sharpest frame, body re-read): the clock for "settled" starts after that
+    if (sg !== FLAT.sig) { FLAT.first = FLAT.shot !== AI.shot; FLAT.shot = AI.shot; FLAT.sig = sg; FLAT.c = null; FLAT.t0 = now; }
+    else if (!FLAT.c && !S.ai && !S.skel && !AI.busy && now - FLAT.t0 > (FLAT.first && stillKind === 'stream' ? 900 : 1200) && now > animUntil && !shooting && (S.lm || stillKind === 'stream' || now - FLAT.t0 > 8000)) flatten(now); }
+  if (FLAT.hold && (performance.now() - FLAT.holdT > 7000 || (S.mode !== 'photo' && !shooting))) { FLAT.hold = null; dirty = true; }
   if (AI.img && (S.mode !== 'photo' || aiSig() !== AI.sig)) { aiReset(); if (S.mode === 'photo') setHud('รูปเปลี่ยนแล้ว · กด “แต่งด้วย AI” ใหม่ได้'); }
   if (S.mode === 'live' && liveN > 40 && !MKL.mod) mklLoad(); // fetch the colour network while they frame the shot, so the first photo doesn't wait for it
   if (S.mode !== 'photo') { if (HARM.mkl) { HARM.mkl = null; MKL.sig = null; } } else if (!animate && !dirty) mklKick();
@@ -1547,4 +1568,4 @@ modelReady.then(() => {
   startPop(); requestAnimationFrame(loop);
   ensurePose(false).then(() => { if (loading && S.mode === 'idle') { loading = false; setHud('พร้อมถ่าย · ตัวจับร่างกายโหลดเสร็จแล้ว'); } loading = false; }).catch(() => setHud('โหลดตัวจับร่างกายไม่สำเร็จ ลองรีเฟรช'));
 }).catch(() => setHud('โหลดโมเดลน้องไม่สำเร็จ ลองรีเฟรช'));
-window.__podm = { AI, aiRun, mklInput, MKL, PERF, SCAN, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
+window.__podm = { FLAT, AI, aiRun, mklInput, MKL, PERF, SCAN, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
