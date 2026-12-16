@@ -247,7 +247,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
       <label><input type="radio" name="side" value="left"><span>ซ้าย</span></label>
       <label><input type="radio" name="side" value="right"><span>ขวา</span></label>
     </div>
-  <label class="sw" style="margin-top:8px"><span>วัดพื้นด้วย AR<small>ระบบวัดความสูงกล้องจากตัวคนเอง แล้วแตะพื้นตรงที่อยากให้น้องยืน (กล้องหน้าและหลัง)</small></span><input type="checkbox" id="tFloor" checked></label>
+  <label class="sw" style="margin-top:8px"><span>วัดพื้นด้วย AR<small>สแกนพื้นก่อน (กวาดกล้องซ้าย–ขวา) แล้วแตะพื้นที่สแกนแล้วเพื่อวางน้อง · ใช้ได้ทั้งกล้องหน้าและหลัง</small></span><input type="checkbox" id="tFloor" checked></label>
   <h3>ขนาดน้อง <span id="sizeV">100%</span></h3>
   <input type="range" id="size" min="60" max="140" value="100" aria-label="ขนาดน้อง">
 
@@ -336,6 +336,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=15';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=15';
+import { createFace } from './face.js?v=16';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=16';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -662,6 +662,27 @@ function hPush(hy, feet) {
 const pinWorld = (o) => o.set(FLR.pin.x * FLR.h, -FLR.h, FLR.pin.z * FLR.h); // stored per metre of camera height, so it stays put on screen while the height is refined
 function setPin(P) { FLR.pin = P ? { x: P.x / FLR.h, z: P.z / FLR.h } : null; FLR.pinT = performance.now(); PL.switchT0 = FLR.pinT; poseT0 = FLR.pinT; if (P) snd('hello'); updateUI(); dirty = true; }
 const gridC = document.createElement('canvas'), gctx = gridC.getContext('2d');
+// Scan first, place after. While the camera sweeps the ground, every half-metre square it has actually looked at is recorded;
+// she may only be put down on ground that was scanned, and the time spent scanning is also when the camera height gets measured.
+const SCAN = { cells: new Map(), done: false, active: false, t0: 0, seen: 0, yaw0: null, yawMin: 0, yawMax: 0, prog: 0, doneT: 0 };
+const CELL = .5, SCAN_NEED = 80, SCAN_SWEEP = .44; // squares to see (≈ 20 m²) and how far to turn (≈ 25°) for a full scan
+function scanReset() { SCAN.cells.clear(); SCAN.done = false; SCAN.active = false; SCAN.t0 = 0; SCAN.seen = 0; SCAN.yaw0 = null; SCAN.yawMin = SCAN.yawMax = 0; SCAN.prog = 0; }
+const cellKey = (x, z) => Math.round(x / CELL) + ',' + Math.round(z / CELL);
+const scanned = (P) => SCAN.cells.has(cellKey(P.x, P.z));
+function scanStep(now) { // look at the ground through a lattice of rays; whatever they hit within 5 m has been seen
+  const W = S.W, H = S.H; let hit = 0;
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) { const P = pxToFloor(W * (.04 + .115 * i), H * (.3 + .11 * j), 5); if (!P) continue; hit++; const k = cellKey(P.x, P.z); if (!SCAN.cells.has(k)) SCAN.cells.set(k, now); }
+  if (hit < 6) { if (now - SCAN.seen > 1500) SCAN.active = false; return; }             // the ground is not in the picture: nothing to scan (and no reason to hold her back)
+  SCAN.seen = now; if (!SCAN.active) { SCAN.active = true; if (!SCAN.t0) SCAN.t0 = now; }
+  _fd.set(0, 0, -1).applyQuaternion(FLR.q); let yaw = Math.atan2(_fd.x, -_fd.z);
+  if (SCAN.yaw0 == null) SCAN.yaw0 = yaw; yaw -= SCAN.yaw0; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  SCAN.yawMin = Math.min(SCAN.yawMin, yaw); SCAN.yawMax = Math.max(SCAN.yawMax, yaw);
+  const el = now - SCAN.t0, area = Math.min(1, SCAN.cells.size / SCAN_NEED), sweep = Math.min(1, (SCAN.yawMax - SCAN.yawMin) / SCAN_SWEEP);
+  // a propped-up phone cannot sweep: after a few seconds the ground it can see counts as the scan
+  SCAN.prog = Math.max(SCAN.prog, Math.min(1, Math.max(.55 * area + .45 * sweep, el > 4500 ? (el - 4500) / 2500 : 0), el / 1800));
+  if (SCAN.prog >= 1 && SCAN.cells.size >= 12) { SCAN.done = true; SCAN.active = false; SCAN.doneT = now; snd('hello'); try { navigator.vibrate && navigator.vibrate(18); } catch {}
+    setHud(`สแกนพื้นเสร็จ ${(SCAN.cells.size * CELL * CELL).toFixed(0)} ตร.ม. · ${FLR.hCal === 2 ? 'วัดความสูงกล้องจากเท้าแล้ว' : FLR.hCal === 1 ? 'วัดความสูงกล้องจากลำตัวแล้ว' : 'ยังไม่เห็นคน ใช้ความสูงกล้องโดยประมาณ'} · แตะพื้นที่สแกนแล้วเพื่อวางน้อง`); }
+}
 // when taps and the grid must leave the floor alone: a close-up selfie, or the front camera before it has found anyone
 const floorBusy = () => PL.mode === 'selfie' && !!S.lm || (S.m && PL.D0 > 0 && PL.D0 < 1.3) || (S.facing === 'user' && !S.lm && performance.now() - liveT0 < 3000);
 function drawFloor() { // live preview only — never part of the photo
@@ -677,20 +698,22 @@ function drawFloor() { // live preview only — never part of the photo
     const p = camToPx(a), q = camToPx(b); if (!p || !q) return; x.moveTo(p.x, p.y); x.lineTo(q.x, q.y);
   };
   const ringAt = (cx, cz, r) => { x.beginPath(); for (let i = 0; i <= 28; i++) { const t = i / 28 * 6.2832, c = worldToCam(P.set(cx + Math.cos(t) * r, -h, cz + Math.sin(t) * r), a); if (c.z > -.15) continue; const p = camToPx(c); i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); } };
-  x.save(); x.lineCap = 'round';
-  if (fade > 0) {
-    if (!FLR.hCal) x.setLineDash([1.6 * u, 1.6 * u]);                       // dashed = height still an estimate; solid = measured
-    for (const [r0, r1, al] of [[0, 2, .75], [2, 4, .48], [4, 6.5, .24]]) { // 0.5 m squares, fainter with distance
-      x.beginPath();
-      for (let k = -13; k <= 13; k++) { const c = k * .5, m = Math.abs(c); if (m > r1) continue;
-        const lo = m > r0 ? 0 : Math.sqrt(r0 * r0 - c * c), hi = Math.sqrt(r1 * r1 - c * c);
-        for (const sg of [-1, 1]) { if (lo === 0 && sg === 1) { seg(c, -hi, c, hi); seg(-hi, c, hi, c); break; } seg(c, sg * lo, c, sg * hi); seg(sg * lo, c, sg * hi, c); } }
-      x.strokeStyle = `rgba(255,255,255,${al * fade})`; x.lineWidth = Math.max(1.5, .28 * u); x.stroke();
-    }
+  if (!SCAN.done && !selfieCam && !FLR.pin) scanStep(now);
+  x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
+  if (fade > 0 && SCAN.cells.size) { // only ground that has been scanned is drawn: squares appear as the camera passes over them
+    if (!FLR.hCal) x.setLineDash([1.6 * u, 1.6 * u]);                       // dashed = camera height still an estimate; solid = measured
+    const q4 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], hc = CELL / 2;
+    for (const pass of [0, 1]) { x.beginPath();
+      for (const [k, t] of SCAN.cells) { const c = k.split(','), cx = c[0] * CELL, cz = c[1] * CELL, d = Math.hypot(cx, cz); if (d > 5.6) continue;
+        const fresh = now - t < 420; if ((pass === 0) !== fresh && pass === 0) continue; if (pass === 1 && fresh) continue;   // pass 0: squares just found (they flash); pass 1: the rest
+        let ok = true; for (let n = 0; n < 4; n++) { worldToCam(P.set(cx + (n === 0 || n === 3 ? -hc : hc), -h, cz + (n < 2 ? -hc : hc)), q4[n]); if (q4[n].z > -.15) { ok = false; break; } } if (!ok) continue;
+        for (let n = 0; n < 4; n++) { const p = camToPx(q4[n]); n ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); } x.closePath(); }
+      if (pass === 0) { x.fillStyle = `rgba(201,162,74,${.42 * fade})`; x.fill(); }
+      else { x.fillStyle = `rgba(255,255,255,${(SCAN.done ? .05 : .1) * fade})`; x.fill(); x.strokeStyle = `rgba(255,255,255,${(SCAN.done ? .5 : .62) * fade})`; x.lineWidth = Math.max(1.4, .26 * u); x.stroke(); } }
   }
   x.setLineDash([]);
   const aim = pxToFloor(W / 2, H * .64, 6); FLR.hit = !!aim;
-  if (!FLR.pin && aim && fade > 0) { // aiming ring: this is where a tap in the middle would put her
+  if (!FLR.pin && aim && fade > 0 && SCAN.done) { // aiming ring: this is where a tap in the middle would put her
     ringAt(aim.x, aim.z, .28); x.strokeStyle = 'rgba(201,162,74,.95)'; x.lineWidth = Math.max(2, .5 * u); x.stroke();
     ringAt(aim.x, aim.z, .05); x.fillStyle = 'rgba(201,162,74,.95)'; x.fill();
   }
@@ -700,13 +723,16 @@ function drawFloor() { // live preview only — never part of the photo
     x.save(); x.globalCompositeOperation = 'destination-out'; if (S.maskMir) { x.translate(W, 0); x.scale(-1, 1); } x.drawImage(maskC, 0, 0, W, H); x.restore();
   }
   octx.drawImage(gridC, 0, 0);
-  // tell the person what the measuring is doing — once per step
-  if (!FLR.pin && !selfieCam) {
-    const say = (n, t) => { if (HCAL.msg < n) { HCAL.msg = n; setHud(t); } }, hm = FLR.h.toFixed(2);
-    if (FLR.hCal === 2) say(3, `วัดพื้นแล้วจากเท้า · กล้องสูง ${hm} ม. · แตะพื้นตรงที่อยากให้น้องยืน`);
-    else if (FLR.hCal === 1) say(2, `วัดพื้นแล้วจากลำตัว · กล้องสูง ${hm} ม. · แตะพื้นเพื่อวางน้อง (เห็นเท้าจะแม่นขึ้น)`);
-    else if (now - HCAL.t0 > 5000 && aim) say(1, 'ยังวัดพื้นไม่ได้เพราะไม่เห็นคน · แตะพื้นวางน้องได้เลย ขนาดอาจคลาดเล็กน้อย');
-    else if (now - HCAL.t0 > 1200 && aim && HCAL.msg < 1 && !HCAL.said) { HCAL.said = 1; setHud('กำลังวัดพื้น… ให้กล้องเห็นคนยืนสักครู่'); }
+  if (!SCAN.done && !selfieCam && !FLR.pin) { // scan in progress: a ring that fills, and what to do
+    const cx = W / 2, cy = H * .46, r = 7.5 * u, pr = SCAN.prog;
+    octx.save(); octx.lineCap = 'round';
+    octx.beginPath(); octx.arc(cx, cy, r, 0, 6.2832); octx.fillStyle = 'rgba(12,12,13,.5)'; octx.fill(); octx.strokeStyle = 'rgba(255,255,255,.28)'; octx.lineWidth = .9 * u; octx.stroke();
+    octx.beginPath(); octx.arc(cx, cy, r, -1.5708, -1.5708 + 6.2832 * pr); octx.strokeStyle = '#c9a24a'; octx.lineWidth = 1.2 * u; octx.stroke();
+    octx.fillStyle = '#fff'; octx.textAlign = 'center'; octx.textBaseline = 'middle'; octx.font = `600 ${4.2 * u}px Kanit, "IBM Plex Sans Thai", sans-serif`; octx.fillText(Math.round(pr * 100) + '%', cx, cy + .2 * u);
+    const msg = SCAN.active ? (SCAN.yawMax - SCAN.yawMin < SCAN_SWEEP * .5 && now - SCAN.t0 > 900 ? 'กวาดกล้องช้าๆ ไปซ้าย–ขวา ให้เห็นพื้นรอบๆ' : 'กำลังสแกนพื้น…') : 'ก้มกล้องลงให้เห็นพื้น เพื่อสแกนก่อนวางน้อง';
+    octx.font = `600 ${3.5 * u}px "IBM Plex Sans Thai", sans-serif`; const tw = octx.measureText(msg).width + 6 * u, ty = cy + r + 5.5 * u;
+    octx.fillStyle = 'rgba(12,12,13,.55)'; octx.beginPath(); if (octx.roundRect) octx.roundRect(cx - tw / 2, ty - 3.2 * u, tw, 6.4 * u, 3.2 * u); else octx.rect(cx - tw / 2, ty - 3.2 * u, tw, 6.4 * u); octx.fill();
+    octx.fillStyle = '#fff'; octx.fillText(msg, cx, ty + .2 * u); octx.restore();
   }
 }
 function metrics() {
@@ -863,7 +889,8 @@ function place(smooth) {
   PL.blend = S.mode === 'idle' ? Math.min(1, poseBlend) : Math.min(enterBlend, poseBlend);
   // tracking lost: hold still for 1.2 s, then fade out gently (never blink)
   const dt = Math.min(.1, Math.max(0, ts - (PL.lastT || ts))); PL.lastT = ts;
-  const target = S.mode !== 'live' ? 1 : ((present && now - lastSeen < 2000) || mode === 'pin' ? 1 : 0);
+  const scanning = S.mode === 'live' && SCAN.active && !SCAN.done && !FLR.pin && floorOn() && !floorBusy(); // the ground is being scanned: she comes in when it is done
+  const target = S.mode !== 'live' ? 1 : scanning ? 0 : ((present && now - lastSeen < 2000) || mode === 'pin' ? 1 : 0);
   PL.alpha = S.mode !== 'live' ? 1 : PL.alpha + (target - PL.alpha) * Math.min(1, dt * (target > PL.alpha ? 6 : 2.5));
   PL.visible = PL.alpha > .01;
   return f;
@@ -997,7 +1024,7 @@ async function startLive() {
   try { await video.play(); } catch { setHud('แตะหน้าจออีกครั้งเพื่อเริ่มกล้อง'); }
   await tuneCamera();
   const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh));
-  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; hReset(); HCAL.said = 0; if (!FLR.sim) FLR.ok = false;
+  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; hReset(); scanReset(); HCAL.said = 0; if (!FLR.sim) FLR.ok = false;
   present = false; updateUI(); await modelReady; setHud('กำลังเตรียมตัวจับร่างกาย…');
   await ensurePose(true); loading = false; setHud(S.facing === 'user' ? 'หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา' : 'เล็งไปที่คนที่จะถ่าย แล้วน้องจะเข้ามาหา'); liveT0 = performance.now(); watchVideoFrames();
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (S.mode === 'live') wake = l; else l.release(); }).catch(() => {}); } catch {}
@@ -1336,7 +1363,10 @@ out.addEventListener('pointerdown', async (e) => {
   if (S.mode === 'live') { const b = out.getBoundingClientRect(), nx = (e.clientX - b.left) / b.width, ny = (e.clientY - b.top) / b.height;
     ring = { x: nx * S.W, y: ny * S.H, t: performance.now() };
     if (floorOn() && (FLR.pin || !floorBusy())) { const px = nx * S.W, py = ny * S.H, m = S.m, onYou = m && px > m.minX && px < m.maxX && py < m.floorY - .12 * m.ppm; // a tap on yourself is a focus tap
-      const P = onYou ? null : pxToFloor(px, py); if (P) { setPin(P); setHud('น้องยืนตรงนี้แล้ว · แตะพื้นจุดอื่นเพื่อย้าย'); focusAt(nx, ny); return; } }
+      const P = onYou ? null : pxToFloor(px, py);
+      if (P && !SCAN.done) { setHud('ขอสแกนพื้นให้เสร็จก่อนนะ · กวาดกล้องช้าๆ ให้เห็นพื้นรอบๆ'); return; }
+      if (P && !scanned(P)) { setHud('ตรงนั้นยังไม่ได้สแกน · แตะในช่องตารางที่สแกนแล้ว'); return; }
+      if (P) { setPin(P); setHud('น้องยืนตรงนี้แล้ว · แตะพื้นจุดอื่นเพื่อย้าย'); focusAt(nx, ny); return; } }
     const ok = await focusAt(nx, ny); setHud(ok ? 'โฟกัสตรงที่แตะแล้ว' : 'เครื่องนี้ปรับโฟกัสเองอัตโนมัติ'); return; }
   if (S.mode !== 'photo') return; drag = { x: e.clientX, y: e.clientY, ox: S.drag.x, oy: S.drag.y }; out.setPointerCapture(e.pointerId); });
 out.addEventListener('pointermove', (e) => { if (!drag) return; const k = S.W / out.getBoundingClientRect().width; S.drag = { x: drag.ox + (e.clientX - drag.x) * k, y: drag.oy + (e.clientY - drag.y) * k }; dirty = true; });
@@ -1352,4 +1382,4 @@ modelReady.then(() => {
   startPop(); requestAnimationFrame(loop);
   ensurePose(false).then(() => { if (loading && S.mode === 'idle') { loading = false; setHud('พร้อมถ่าย · ตัวจับร่างกายโหลดเสร็จแล้ว'); } loading = false; }).catch(() => setHud('โหลดตัวจับร่างกายไม่สำเร็จ ลองรีเฟรช'));
 }).catch(() => setHud('โหลดโมเดลน้องไม่สำเร็จ ลองรีเฟรช'));
-window.__podm = { PERF, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
+window.__podm = { PERF, SCAN, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
