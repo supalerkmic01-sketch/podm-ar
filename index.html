@@ -38,6 +38,8 @@ body[data-mode=idle] .topbar{top:auto;bottom:calc(var(--sab) + 186px)}
 #bNew .rt{display:none;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
 body[data-mode=photo] #bNew{width:auto;border-radius:99px;padding:0 16px 0 10px}body[data-mode=photo] #bNew .rt{display:inline-flex}body[data-mode=photo] #bNew>svg{display:none}
 .topbar{grid-template-columns:auto 1fr auto}.topbar::after{content:"";width:46px}
+body[data-mode=photo] .topbar::after{display:none}
+#bAI{width:auto;height:46px;border-radius:99px;padding:0 14px;font:600 14px/1 inherit;color:inherit;white-space:nowrap}#bAI.on{background:var(--gold,#e9b949);color:#111;border-color:transparent}#bAI[disabled]{opacity:.6}
 .status{justify-self:center;display:grid;gap:6px;justify-items:center;pointer-events:none}
 .pill{font-size:13.5px;padding:7px 13px;border-radius:99px;max-width:min(78vw,420px);text-align:center;opacity:0;translate:0 -6px;transition:opacity .35s,translate .35s}
 .pill.show{opacity:1;translate:0}
@@ -159,6 +161,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <div class="topbar">
   <button class="ib glass" id="bNew" hidden aria-label="ปิดกล้อง / ถ่ายใหม่"><span class="rt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>ถ่ายใหม่</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <div class="status"><span class="pill glass" id="hud">กำลังเตรียมน้อง…</span><span class="pill glass" id="hud2" hidden></span></div>
+  <button class="ib glass" id="bAI" hidden aria-label="แต่งรูปด้วย AI">✨ แต่งด้วย AI</button>
 </div>
 
 <div class="side" id="side">
@@ -207,7 +210,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
     <button class="btn gold big" id="bLive" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>เปิดกล้อง</button>
     <button class="btn gold big" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>ถ่ายรูป</button>
     <button class="btn textbtn" id="bPick">หรือเลือกรูปจากเครื่อง</button>
-    <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · รูปอยู่ในเครื่องคุณเท่านั้น</p>
+    <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · รูปอยู่ในเครื่องคุณ เว้นแต่กด “แต่งด้วย AI” (ส่งไปประมวลผลที่ Cloudflare)</p>
   </div>
 
   <div class="bar">
@@ -337,6 +340,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=17';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=17';
+import { createFace } from './face.js?v=18';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -268,6 +268,30 @@ const LOOKS = { // a: [lift blacks, roll highlights, S-curve, shared grain]  b: 
   mono: { a: [.04, .03, .38, .06], b: [0, 0, 0, .34] },
   none: null,
 };
+// "แต่งด้วย AI": the finished photo (without the stats card) goes to our Cloudflare Worker, an image model re-lights the character into the scene, the answer replaces the picture.
+// Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
+const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', img: null, on: false, busy: false, cap: false, sig: '' };
+const aiSig = () => JSON.stringify([S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
+function aiUI() { const b = $('bAI'); if (!b) return; b.hidden = S.mode !== 'photo' || !!window.PODM_APP; b.disabled = AI.busy; b.classList.toggle('on', !!AI.img && AI.on); b.textContent = AI.busy ? 'กำลังแต่ง…' : AI.img ? (AI.on ? 'ดูต้นฉบับ' : '✨ ดูแบบ AI') : '✨ แต่งด้วย AI'; }
+function aiReset() { AI.img = null; AI.on = false; aiUI(); }
+async function aiRun() {
+  if (AI.busy || S.mode !== 'photo') return;
+  if (AI.img) { AI.on = !AI.on; aiUI(); dirty = true; return; }
+  AI.busy = true; aiUI(); setHud('กำลังส่งรูปไปแต่งด้วย AI… ราว 5–10 วินาที'); const sig = aiSig();
+  try {
+    AI.cap = true; try { draw(performance.now() / 1000); } finally { AI.cap = false; }
+    const k = Math.min(1, 1184 / Math.max(S.W, S.H)), c = document.createElement('canvas'); c.width = Math.max(256, Math.round(S.W * k / 16) * 16); c.height = Math.max(256, Math.round(S.H * k / 16) * 16);
+    c.getContext('2d').drawImage(out, 0, 0, c.width, c.height); dirty = true;
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)), fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', c.width); fd.append('height', c.height);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
+    let j; try { const r = await fetch(AI.url, { method: 'POST', body: fd, signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(to); }
+    if (!j || !j.image) throw new Error((j && j.error) || 'no image');
+    const im = new Image(); im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
+    if (S.mode !== 'photo' || aiSig() !== sig) return;
+    AI.img = im; AI.on = true; AI.sig = sig; setHud('แต่งด้วย AI แล้ว · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ');
+  } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(/quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
+  finally { AI.busy = false; aiUI(); dirty = true; }
+}
 // learned colour match: what the network needs to see — the plain composite (nothing of ours applied) and where she is visible, 256×256
 let lastCO = null; const mkC = document.createElement('canvas'); mkC.width = mkC.height = 256; const mkx = mkC.getContext('2d', { willReadFrequently: true });
 function mklInput() {
@@ -1046,7 +1070,7 @@ async function usePhoto(file) {
   stopLive();
   const url = URL.createObjectURL(file); const img = new Image(); img.src = url;
   try { await img.decode(); } catch { setHud('เปิดไฟล์รูปนี้ไม่ได้ ลองรูป JPG หรือ PNG'); return; }
-  const sc = Math.min(1, STILL_MAX / Math.max(img.naturalWidth, img.naturalHeight)); stillKind = 'native';
+  const sc = Math.min(1, STILL_MAX / Math.max(img.naturalWidth, img.naturalHeight)); stillKind = 'native'; AI.shot = (AI.shot || 0) + 1;
   setSize(img.naturalWidth * sc, img.naturalHeight * sc); sctx.drawImage(img, 0, 0, S.W, S.H); URL.revokeObjectURL(url); enhanceStill();
   S.mode = 'photo'; S.mirror = false; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; PL.init = false; resetLocks(); FLR.pin = null; FLR.frozen = null;
   S.shotFront = false; measureNoise(); harmDirty = true; estimateLight(true); updateUI(); await modelReady;
@@ -1203,7 +1227,7 @@ async function shoot() { // instant: the moment you press is the photo
   const keepLm = S.lm; setSize(cw * sc, ch * sc);
   sctx.save(); if (mir) { sctx.translate(S.W, 0); sctx.scale(-1, 1); } sctx.imageSmoothingQuality = 'high'; sctx.drawImage(still, cx, cy, cw, ch, 0, 0, S.W, S.H); sctx.restore();
   how = `${how} · กล้อง ${sw}×${sh}`;
-  liveC = null; frameStale = false; stopLive(); stillKind = 'stream'; enhanceStill(); STATS.shotMs = Math.round(performance.now() - tPress); S.lm = keepLm; S.mode = 'photo'; S.mirror = false; present = true; PL.alpha = 1; PL.keepLocks = true; updateUI(); setHud('กำลังเก็บรายละเอียด…');
+  liveC = null; frameStale = false; stopLive(); stillKind = 'stream'; AI.shot = (AI.shot || 0) + 1; enhanceStill(); STATS.shotMs = Math.round(performance.now() - tPress); S.lm = keepLm; S.mode = 'photo'; S.mirror = false; present = true; PL.alpha = 1; PL.keepLocks = true; updateUI(); setHud('กำลังเก็บรายละเอียด…');
   S.shotFront = S.facing === 'user'; measureNoise(); estimateLight(true); try { const r = await detectStill(frame); takeResults(r, false); afterDetect(); } finally { shooting = false; harmDirty = true; }
   estimateLight(true); setHud2(`รูป ${S.W}×${S.H} · ${how} · ${lightText()}`); dirty = true;
 }
@@ -1305,6 +1329,8 @@ function draw(t) {
   }
   if (ring && S.mode === 'live' && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
   if (S.mode === 'live' && floorOn()) drawFloor(); else FLR.hit = false;
+  if (AI.cap) return;                                       // a clean picture for the AI: no card, no overlays
+  if (AI.img && AI.on && S.mode === 'photo') octx.drawImage(AI.img, 0, 0, S.W, S.H);
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
 }
@@ -1319,6 +1345,7 @@ function loop(now) {
   const busyAnim = performance.now() - enterT0 < 1100 || performance.now() - poseT0 < 450;
   const live = S.mode === 'live', idle = S.mode === 'idle';
   const animate = live || idle || pop < 1 || busyAnim || now < animUntil;
+  if (AI.img && (S.mode !== 'photo' || aiSig() !== AI.sig)) { aiReset(); if (S.mode === 'photo') setHud('รูปเปลี่ยนแล้ว · กด “แต่งด้วย AI” ใหม่ได้'); }
   if (S.mode === 'live' && liveN > 40 && !MKL.mod) mklLoad(); // fetch the colour network while they frame the shot, so the first photo doesn't wait for it
   if (S.mode !== 'photo') { if (HARM.mkl) { HARM.mkl = null; MKL.sig = null; } } else if (!animate && !dirty) mklKick();
   if (!animate && !dirty) return;
@@ -1364,7 +1391,7 @@ async function share() {
 // ---------------- UI ----------------
 function updateUI() {
   const idle = S.mode === 'idle', live = S.mode === 'live', photo = S.mode === 'photo';
-  document.body.dataset.mode = S.mode;
+  document.body.dataset.mode = S.mode; aiUI();
   $('cta').hidden = !idle; $('bLive').hidden = !CAN_LIVE; $('bCam').classList.toggle('gold', !CAN_LIVE);
   $('bShot').hidden = !live; $('bFlip').hidden = !live; if ($('bNative')) $('bNative').hidden = !live;
   $('bSave').hidden = !photo; $('bNew').hidden = idle; $('bReset').hidden = !(photo || (live && FLR.pin));
@@ -1405,6 +1432,7 @@ $('bShot').onclick = shoot;
 if ($('bNative')) $('bNative').onclick = () => $('fCam').click(); // the phone's own camera app: sharpest result
 $('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; askMotion();
   stopLive(); startLive(); };
+$('bAI').onclick = aiRun;
 $('bSave').onclick = save; $('bShare').onclick = share;
 $('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { askMotion(); startLive(); return; } goIdle(); };
 $('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
@@ -1433,4 +1461,4 @@ modelReady.then(() => {
   startPop(); requestAnimationFrame(loop);
   ensurePose(false).then(() => { if (loading && S.mode === 'idle') { loading = false; setHud('พร้อมถ่าย · ตัวจับร่างกายโหลดเสร็จแล้ว'); } loading = false; }).catch(() => setHud('โหลดตัวจับร่างกายไม่สำเร็จ ลองรีเฟรช'));
 }).catch(() => setHud('โหลดโมเดลน้องไม่สำเร็จ ลองรีเฟรช'));
-window.__podm = { mklInput, MKL, PERF, SCAN, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
+window.__podm = { AI, aiRun, mklInput, MKL, PERF, SCAN, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
