@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=30';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=30';
+import { createFace } from './face.js?v=31';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=31';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -281,6 +281,23 @@ function flatten(now) {
 // Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
 const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
 const aiSig = () => JSON.stringify([S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
+// After the AI version: one soft film finish over the WHOLE picture (her and the room together) — muted colour, lifted blacks, a warm-olive cast,
+// darker corners and fine grain. Sharing one grade is what makes her and the photo read as a single frame. Only with the default look; the other looks keep their own grade.
+const FIN = { on: !/[?&]fin=0/.test(location.search), g: null };
+function aiFinish(x, W, H) {
+  if (!FIN.on || S.look !== 'auto') return;
+  x.save(); x.globalAlpha = 1;
+  x.globalCompositeOperation = 'saturation'; x.globalAlpha = .26; x.fillStyle = '#808080'; x.fillRect(0, 0, W, H);          // calmer colour
+  x.globalCompositeOperation = 'soft-light'; x.globalAlpha = .34; x.fillStyle = '#b9a56a'; x.fillRect(0, 0, W, H);        // warm-olive cast, a little less contrast in the lights
+  x.globalCompositeOperation = 'screen'; x.globalAlpha = 1; x.fillStyle = 'rgb(20,22,16)'; x.fillRect(0, 0, W, H);         // matte blacks
+  x.globalCompositeOperation = 'multiply'; x.globalAlpha = 1; x.fillStyle = 'rgb(236,234,226)'; x.fillRect(0, 0, W, H);   // a touch under-exposed
+  const vg = x.createRadialGradient(W / 2, H * .48, Math.min(W, H) * .32, W / 2, H * .48, Math.hypot(W, H) * .62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)');
+  x.globalCompositeOperation = 'source-over'; x.fillStyle = vg; x.fillRect(0, 0, W, H);                                      // darker corners
+  if (!FIN.g) { const g = document.createElement('canvas'); g.width = g.height = 256; const gx = g.getContext('2d'), d = gx.createImageData(256, 256); let sd = 7; for (let i = 0; i < d.data.length; i += 4) { sd = (sd * 1664525 + 1013904223) >>> 0; const v = 128 + ((sd >>> 16) % 97) - 48; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } gx.putImageData(d, 0, 0); FIN.g = g; }
+  const k = Math.max(1, Math.round(Math.max(W, H) / 1100)); x.globalCompositeOperation = 'overlay'; x.globalAlpha = .2; x.imageSmoothingEnabled = false;
+  for (let yy = 0; yy < H; yy += 256 * k) for (let xx = 0; xx < W; xx += 256 * k) x.drawImage(FIN.g, xx, yy, 256 * k, 256 * k);        // film grain
+  x.restore();
+}
 function aiUI() { const b = $('bAI'); if (!b) return; b.hidden = S.mode !== 'photo' || !!window.PODM_APP; b.disabled = AI.busy; b.classList.toggle('on', !!AI.img && AI.on); b.textContent = AI.busy ? 'กำลังแต่ง…' : AI.img ? (AI.on ? 'ดูต้นฉบับ' : '✨ ดูแบบ AI') : '✨ แต่งด้วย AI'; }
 function aiReset() { AI.img = null; AI.on = false; aiUI(); }
 // Only her, and only her light: the AI picture is used where the character is visible (plus a soft rim for her contact shadow); the person and the background stay the camera's own pixels.
@@ -1408,7 +1425,7 @@ function drawCharacter(t) {
 function draw(t) {
   if (S.mode === 'photo' && FLAT.c) { // the finished photo is one flat picture: nothing in it is re-rendered or moves any more
     octx.drawImage(FLAT.c, 0, 0, S.W, S.H); if (AI.cap) return;
-    if (AI.img && AI.on) octx.drawImage(AI.img, 0, 0, S.W, S.H);
+    if (AI.img && AI.on) { octx.drawImage(AI.img, 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
     if (S.card) drawCard(); return;
   }
   if (!model) return;
@@ -1457,7 +1474,7 @@ function draw(t) {
   if (FLAT.hold) { octx.drawImage(FLAT.hold, 0, 0, S.W, S.H); if (S.mode === 'photo' && S.card) drawCard(); return; } // shutter pressed: the last picture stands still (grid gone) while the photo is finished behind it
   if (ring && S.mode === 'live' && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
   if (S.mode === 'live' && floorOn()) drawFloor(); else FLR.hit = false;
-  if (AI.img && AI.on && S.mode === 'photo') octx.drawImage(AI.img, 0, 0, S.W, S.H);
+  if (AI.img && AI.on && S.mode === 'photo') { octx.drawImage(AI.img, 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
 }
