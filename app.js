@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=31';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=31';
+import { createFace } from './face.js?v=32';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=32';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -279,13 +279,13 @@ function flatten(now) {
 }
 // "แต่งด้วย AI": the finished photo (without the stats card) goes to our Cloudflare Worker, an image model re-lights the character into the scene, the answer replaces the picture.
 // Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
-const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
+const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), full: !/[?&]ai=(light|char)/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
 const aiSig = () => JSON.stringify([S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
 // After the AI version: one soft film finish over the WHOLE picture (her and the room together) — muted colour, lifted blacks, a warm-olive cast,
 // darker corners and fine grain. Sharing one grade is what makes her and the photo read as a single frame. Only with the default look; the other looks keep their own grade.
 const FIN = { on: !/[?&]fin=0/.test(location.search), g: null };
 function aiFinish(x, W, H) {
-  if (!FIN.on || S.look !== 'auto') return;
+  if (!FIN.on || AI.full || S.look !== 'auto') return; // the AI's whole picture already carries its own grade
   x.save(); x.globalAlpha = 1;
   x.globalCompositeOperation = 'saturation'; x.globalAlpha = .26; x.fillStyle = '#808080'; x.fillRect(0, 0, W, H);          // calmer colour
   x.globalCompositeOperation = 'soft-light'; x.globalAlpha = .34; x.fillStyle = '#b9a56a'; x.fillRect(0, 0, W, H);        // warm-olive cast, a little less contrast in the lights
@@ -379,7 +379,7 @@ async function aiRun() {
     if (!j || !j.image) throw new Error((j && j.error) || 'no image');
     const im = new Image(); im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
     if (S.mode !== 'photo' || aiSig() !== sig) return;
-    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = r.canvas; }
+    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? im : r.canvas; } // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
     AI.img = pic; AI.on = true; AI.sig = sig; setHud('แต่งด้วย AI แล้ว · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ');
   } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
