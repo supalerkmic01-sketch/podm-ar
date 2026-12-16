@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=32';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=32';
+import { createFace } from './face.js?v=33';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=33';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -362,6 +362,18 @@ function aiCompose(im, base, maskC, plate, paC) {
   ox.globalCompositeOperation = 'destination-in'; ox.drawImage(maskC, 0, 0, S.W, S.H);
   return { canvas: o, sim, area: n / N };
 }
+// The AI likes to warm the whole picture up (orange light). Its colour cast is measured against the photo that was sent and taken out again:
+// per-channel gain so the AI picture has the photo's overall colour balance; its brightness and shading stay as the AI made them.
+function aiNeutral(im, base) {
+  const n = 48, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true });
+  const mean = (src) => { x.drawImage(src, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; } return m.map((v) => v / (n * n) + 4); };
+  const a = mean(base), b = mean(im); let g = [a[0] / b[0], a[1] / b[1], a[2] / b[2]];
+  const lum = (.3 * b[0] * g[0] + .59 * b[1] * g[1] + .11 * b[2] * g[2]) / (.3 * b[0] + .59 * b[1] + .11 * b[2]); g = g.map((v) => Math.min(1.5, Math.max(.6, v / lum)));
+  AI.gain = g.map((v) => +v.toFixed(3));
+  const o = document.createElement('canvas'); o.width = im.naturalWidth || im.width; o.height = im.naturalHeight || im.height; const ox = o.getContext('2d', { willReadFrequently: true }); ox.drawImage(im, 0, 0, o.width, o.height);
+  const id = ox.getImageData(0, 0, o.width, o.height), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * g[0]); d[i + 1] = Math.min(255, d[i + 1] * g[1]); d[i + 2] = Math.min(255, d[i + 2] * g[2]); }
+  ox.putImageData(id, 0, 0); return o;
+}
 async function aiRun() {
   if (AI.busy || S.mode !== 'photo') return;
   if (AI.img) { AI.on = !AI.on; aiUI(); dirty = true; return; }
@@ -379,7 +391,7 @@ async function aiRun() {
     if (!j || !j.image) throw new Error((j && j.error) || 'no image');
     const im = new Image(); im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
     if (S.mode !== 'photo' || aiSig() !== sig) return;
-    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? im : r.canvas; } // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
+    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? aiNeutral(im, c) : r.canvas; } // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
     AI.img = pic; AI.on = true; AI.sig = sig; setHud('แต่งด้วย AI แล้ว · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ');
   } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
