@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=19';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=19';
+import { createFace } from './face.js?v=20';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=20';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -274,7 +274,7 @@ const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35,
 const aiSig = () => JSON.stringify([S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
 function aiUI() { const b = $('bAI'); if (!b) return; b.hidden = S.mode !== 'photo' || !!window.PODM_APP; b.disabled = AI.busy; b.classList.toggle('on', !!AI.img && AI.on); b.textContent = AI.busy ? 'กำลังแต่ง…' : AI.img ? (AI.on ? 'ดูต้นฉบับ' : '✨ ดูแบบ AI') : '✨ แต่งด้วย AI'; }
 function aiReset() { AI.img = null; AI.on = false; aiUI(); }
-// Only her: the AI picture is kept where the character is visible (plus a soft rim for her contact shadow); the person and the background stay the camera's own pixels.
+// Only her, and only her light: the AI picture is used where the character is visible (plus a soft rim for her contact shadow); the person and the background stay the camera's own pixels.
 // Also a sanity check: inside her area the AI picture must still look like the same drawing (same shapes), otherwise the model redrew her — throw it away.
 function aiCompose(im, base, maskC) {
   const mw = maskC.width, mh = maskC.height, N = mw * mh, mx = maskC.getContext('2d', { willReadFrequently: true }), md = mx.getImageData(0, 0, mw, mh);
@@ -292,7 +292,19 @@ function aiCompose(im, base, maskC) {
   for (let i = 0; i < N; i++) { const a = Math.min(1, Math.max(0, (m[i] - .05) * 4)); md.data[4 * i] = md.data[4 * i + 1] = md.data[4 * i + 2] = 255; md.data[4 * i + 3] = Math.round(a * 255); }
   mx.putImageData(md, 0, 0);
   const o = document.createElement('canvas'); o.width = S.W; o.height = S.H; const ox = o.getContext('2d'); ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'high';
-  ox.drawImage(im, 0, 0, S.W, S.H); ox.globalCompositeOperation = 'destination-in'; ox.drawImage(maskC, 0, 0, S.W, S.H);
+  // Her drawing stays ours, pixel for pixel: from the AI picture we take only the LIGHT — how much brighter/darker and which colour each area became,
+  // measured on blurred copies (so no AI line, eye or edge can come through) — and multiply our own picture by it.
+  const lw = Math.max(48, Math.round(S.W / 14)), lh = Math.max(48, Math.round(S.H / 14)), lc = document.createElement('canvas'); lc.width = lw; lc.height = lh; const lx = lc.getContext('2d', { willReadFrequently: true });
+  lx.imageSmoothingEnabled = true; lx.imageSmoothingQuality = 'high';
+  const low = (src) => { lx.drawImage(src, 0, 0, lw, lh); return lx.getImageData(0, 0, lw, lh); };
+  const la = low(base).data, lbI = low(im), lb = lbI.data;
+  for (let i = 0; i < lw * lh * 4; i += 4) for (let k = 0; k < 3; k++) { const r = Math.min(1.9, Math.max(.45, (lb[i + k] + 10) / (la[i + k] + 10))); lb[i + k] = Math.round(r * 127.5); }
+  lx.putImageData(lbI, 0, 0);
+  const rc = document.createElement('canvas'); rc.width = S.W; rc.height = S.H; const rx = rc.getContext('2d', { willReadFrequently: true }); rx.imageSmoothingEnabled = true; rx.imageSmoothingQuality = 'high';
+  rx.filter = 'none'; rx.drawImage(lc, 0, 0, S.W, S.H); const rd = rx.getImageData(0, 0, S.W, S.H).data;
+  ox.drawImage(base, 0, 0, S.W, S.H); const od = ox.getImageData(0, 0, S.W, S.H), o8 = od.data;
+  for (let i = 0; i < o8.length; i += 4) { o8[i] = Math.min(255, o8[i] * rd[i] / 127.5); o8[i + 1] = Math.min(255, o8[i + 1] * rd[i + 1] / 127.5); o8[i + 2] = Math.min(255, o8[i + 2] * rd[i + 2] / 127.5); }
+  ox.putImageData(od, 0, 0); ox.globalCompositeOperation = 'destination-in'; ox.drawImage(maskC, 0, 0, S.W, S.H);
   return { canvas: o, sim, area: n / N };
 }
 async function aiRun() {
