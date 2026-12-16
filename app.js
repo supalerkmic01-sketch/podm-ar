@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=29';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=29';
+import { createFace } from './face.js?v=30';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=30';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -192,6 +192,7 @@ void main(){
    float wc=exp(-dot(g-gc,g-gc)*sig);s+=m*wc;w+=wc;}
   float a=smoothstep(lo,hi,s/max(w,1e-4));pa=a;
   col=mix(col,g,a);}
+ if(dbg>1.5){gl_FragColor=vec4(vec3(pa),1.);return;}
  if(dbg>.5){gl_FragColor=vec4(vec3(c.a*(1.-pa)),1.);return;} // for the network: where she is actually visible
  if(lk>0.){ // 4) one look over the whole photo, so you and her are graded together
   vec3 x=clamp(col,0.,1.);
@@ -237,7 +238,7 @@ void main(){
       else { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.F); gl.uniform1f(U.hK, 0); gl.uniform1f(U.wK, 0); }
       gl.uniform1f(U.shK, o.shK || 0); gl.uniform2f(U.shD, o.shD ? o.shD[0] : 0, o.shD ? o.shD[1] : 0);
       gl.uniform1f(U.cSat, o.sat ?? 1); gl.uniform1f(U.hz, o.haze || 0); const hc = o.hazeC; gl.uniform3f(U.hzC, hc ? hc.r : 1, hc ? hc.g : 1, hc ? hc.b : 1);
-      const mk = o.mkl; gl.uniform1f(U.mK, mk ? mk.k : 0); if (mk) { gl.uniformMatrix3fv(U.mT, false, mk.T); gl.uniform3fv(U.mS, mk.S); } gl.uniform1f(U.dbg, o.dbg ? 1 : 0);
+      const mk = o.mkl; gl.uniform1f(U.mK, mk ? mk.k : 0); if (mk) { gl.uniformMatrix3fv(U.mT, false, mk.T); gl.uniform3fv(U.mS, mk.S); } gl.uniform1f(U.dbg, o.dbg || 0);
       const lk = o.look; gl.uniform1f(U.lk, lk ? 1 : 0); if (lk) { gl.uniform4fv(U.lA, lk.a); gl.uniform4fv(U.lB, lk.b); }
       gl.drawArrays(gl.TRIANGLES, 0, 6); return c;
     },
@@ -284,10 +285,10 @@ function aiUI() { const b = $('bAI'); if (!b) return; b.hidden = S.mode !== 'pho
 function aiReset() { AI.img = null; AI.on = false; aiUI(); }
 // Only her, and only her light: the AI picture is used where the character is visible (plus a soft rim for her contact shadow); the person and the background stay the camera's own pixels.
 // Also a sanity check: inside her area the AI picture must still look like the same drawing (same shapes), otherwise the model redrew her — throw it away.
-function aiCompose(im, base, maskC) {
+function aiCompose(im, base, maskC, plate, paC) {
   const mw = maskC.width, mh = maskC.height, N = mw * mh, mx = maskC.getContext('2d', { willReadFrequently: true }), md = mx.getImageData(0, 0, mw, mh);
   let m = new Float32Array(N), t = new Float32Array(N); for (let i = 0; i < N; i++) m[i] = md.data[4 * i] / 255;
-  const core = m.slice(), R = 3;
+  const core = m.slice(), R = Math.max(3, Math.round(mw / 75));
   for (let pass = 0; pass < 2; pass++) { // soft, slightly grown edge (box blur twice)
     for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const xx = x + k; if (xx >= 0 && xx < mw) { a += m[y * mw + xx]; n++; } } t[y * mw + x] = a / n; }
     for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const yy = y + k; if (yy >= 0 && yy < mh) { a += t[yy * mw + x]; n++; } } m[y * mw + x] = a / n; }
@@ -297,7 +298,27 @@ function aiCompose(im, base, maskC) {
   const ga = gray(base), gb = gray(im); let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
   for (let i = 0; i < N; i++) if (core[i] > .6) { n++; sa += ga[i]; sb += gb[i]; saa += ga[i] * ga[i]; sbb += gb[i] * gb[i]; sab += ga[i] * gb[i]; }
   const va = saa - sa * sa / Math.max(1, n), vb = sbb - sb * sb / Math.max(1, n), sim = n > 30 && va > 0 && vb > 0 ? (sab - sa * sb / n) / Math.sqrt(va * vb) : 0;
-  for (let i = 0; i < N; i++) { const a = AI.lightOnly ? Math.min(1, Math.max(0, (m[i] - .5) * 5)) : Math.min(1, Math.max(0, (m[i] - .3) * 4)); md.data[4 * i] = md.data[4 * i + 1] = md.data[4 * i + 2] = 255; md.data[4 * i + 3] = Math.round(a * 255); }
+  // Where the AI drew her is not exactly where our model stood (a wider face, a moved arm). Cutting along OUR outline tears her,
+  // so the cut follows the AI's drawing: around our outline, everything the AI painted that is not the empty camera picture belongs to her.
+  let grow = null;
+  if (plate && !AI.lightOnly) {
+    let y0 = mh, y1 = 0; for (let i = 0; i < N; i++) if (core[i] > .5) { const y = (i / mw) | 0; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const Rd = Math.max(4, Math.round(Math.max(0, y1 - y0) * .04)), near = core.slice(), t3 = new Float32Array(N);
+    for (let pass = 0; pass < 2; pass++) { // running box blur: how close a point is to her
+      for (let y = 0; y < mh; y++) { let a = 0; for (let x = -Rd; x < mw; x++) { const xi = x + Rd, xo = x - Rd - 1; if (xi < mw) a += near[y * mw + xi]; if (xo >= 0) a -= near[y * mw + xo]; if (x >= 0) t3[y * mw + x] = a / (2 * Rd + 1); } }
+      for (let x = 0; x < mw; x++) { let a = 0; for (let y = -Rd; y < mh; y++) { const yi = y + Rd, yo = y - Rd - 1; if (yi < mh) a += t3[yi * mw + x]; if (yo >= 0) a -= t3[yo * mw + x]; if (y >= 0) near[y * mw + x] = a / (2 * Rd + 1); } }
+    }
+    const px = (src) => { sx.drawImage(src, 0, 0, mw, mh); return sx.getImageData(0, 0, mw, mh).data; };
+    const dA = px(im).slice(), dP = px(plate).slice(), pa = paC ? px(paC).slice() : null, D = new Float32Array(N);
+    let fs = 0, fn = 0;
+    for (let i = 0; i < N; i++) { const d = Math.max(Math.abs(dA[4 * i] - dP[4 * i]), Math.abs(dA[4 * i + 1] - dP[4 * i + 1]), Math.abs(dA[4 * i + 2] - dP[4 * i + 2])); D[i] = d; if (near[i] < .001) { fs += d; fn++; } }
+    const noise = fn ? fs / fn : 6, lo = Math.min(42, Math.max(16, noise * 3 + 8)), hi = lo * 1.8; AI.noise = +noise.toFixed(1);
+    grow = new Float32Array(N);
+    for (let y = 1; y < mh - 1; y++) for (let x = 1; x < mw - 1; x++) { const i = y * mw + x; if (near[i] < .02) continue;
+      const d = (D[i] * 2 + D[i - 1] + D[i + 1] + D[i - mw] + D[i + mw]) / 6, k = Math.min(1, Math.max(0, (d - lo) / (hi - lo))), r = Math.min(1, Math.max(0, (near[i] - .03) / .15));
+      grow[i] = k * r * (pa ? 1 - Math.min(1, pa[4 * i] / 255 * 1.5) : 1); }
+  }
+  for (let i = 0; i < N; i++) { const a = AI.lightOnly ? Math.min(1, Math.max(0, (m[i] - .5) * 5)) : Math.max(grow ? grow[i] : 0, Math.min(1, Math.max(0, (m[i] - .3) * 4))); md.data[4 * i] = md.data[4 * i + 1] = md.data[4 * i + 2] = 255; md.data[4 * i + 3] = Math.round(a * 255); }
   mx.putImageData(md, 0, 0);
   const o = document.createElement('canvas'); o.width = S.W; o.height = S.H; const ox = o.getContext('2d'); ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'high';
   if (AI.lightOnly) {
@@ -332,7 +353,8 @@ async function aiRun() {
     AI.cap = true; try { draw(performance.now() / 1000); } finally { AI.cap = false; }
     const k = Math.min(1, 1184 / Math.max(S.W, S.H)), c = document.createElement('canvas'); c.width = Math.max(256, Math.round(S.W * k / 16) * 16); c.height = Math.max(256, Math.round(S.H * k / 16) * 16);
     c.getContext('2d').drawImage(out, 0, 0, c.width, c.height);
-    let maskC = null; if (COMP.ok && lastCO) { try { maskC = document.createElement('canvas'); maskC.width = 224; maskC.height = Math.round(224 * S.H / S.W); maskC.getContext('2d', { willReadFrequently: true }).drawImage(COMP.draw({ ...lastCO, dbg: 1 }), 0, 0, maskC.width, maskC.height); } catch { maskC = null; } }
+    let maskC = null; if (COMP.ok && lastCO) { try { maskC = document.createElement('canvas'); maskC.width = 448; maskC.height = Math.round(448 * S.H / S.W); maskC.getContext('2d', { willReadFrequently: true }).drawImage(COMP.draw({ ...lastCO, dbg: 1 }), 0, 0, maskC.width, maskC.height); } catch { maskC = null; } }
+    let plate = null, paC = null; if (maskC) { try { const mk2 = (o) => { const q = document.createElement('canvas'); q.width = maskC.width; q.height = maskC.height; q.getContext('2d').drawImage(COMP.draw(o), 0, 0, q.width, q.height); return q; }; plate = mk2({ ...lastCO, alpha: 0, shK: 0 }); paC = mk2({ ...lastCO, dbg: 2 }); COMP.draw(lastCO); } catch { plate = paC = null; } } // the same photo without her, and where the person is
     dirty = true;
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)), fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', c.width); fd.append('height', c.height); fd.append('e', S.pose); fd.append('m', PL.mode === 'selfie' ? 'selfie' : 'full'); // each emote has its own instruction for the AI (expression + style)
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
@@ -340,7 +362,7 @@ async function aiRun() {
     if (!j || !j.image) throw new Error((j && j.error) || 'no image');
     const im = new Image(); im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
     if (S.mode !== 'photo' || aiSig() !== sig) return;
-    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = r.canvas; }
+    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = r.canvas; }
     AI.img = pic; AI.on = true; AI.sig = sig; setHud('แต่งด้วย AI แล้ว · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ');
   } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
