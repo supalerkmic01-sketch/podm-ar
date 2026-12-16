@@ -83,6 +83,9 @@ body.needlogin #hud{display:none}
 #login input:focus{border-color:var(--gold)}
 body.needlogin #cta>:not(#login){display:none!important}
 body:not(.needlogin) #login{display:none}
+#gBtn{display:none;justify-content:center;min-height:44px;color-scheme:light}
+body.glogin #gBtn{display:flex}
+body.glogin #lgMail,body.glogin #login button[type=submit]{display:none}
 body[data-mode=photo] #bShot,body[data-mode=live] #bSave{display:none}
 
 /* story-camera layout (live): a wheel of poses slides under a fixed shutter ring; gallery left, flip right, tools down the side */
@@ -209,7 +212,8 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 
   <div id="cta">
     <form id="login" novalidate>
-      <b style="font-size:17px;text-align:center">เข้าใช้งานด้วยอีเมล</b>
+      <b style="font-size:17px;text-align:center" id="lgTitle">เข้าใช้งานด้วยอีเมล</b>
+      <div id="gBtn"></div>
       <input id="lgMail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" aria-label="อีเมล" required>
       <button class="btn gold big" type="submit">เข้าใช้งาน</button>
       <p class="fine" id="lgMsg">ใช้แยกสิทธิ์แต่งรูปด้วย AI ของแต่ละคน (คนละ 5 รูปต่อวัน) · อีเมลเก็บไว้ในเครื่องนี้เท่านั้น ไม่ถูกส่งออกไป</p>
@@ -352,10 +356,11 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   new MutationObserver(show).observe(hud, { childList: true, characterData: true, subtree: true }); show();
 }</script>
 
-<script>window.PODM_MP_BASE="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/";window.PODM_MODEL="podm_b3.glb";</script>
+<script>window.PODM_MP_BASE="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/";window.PODM_MODEL="podm_b3.glb";window.PODM_GID="565540081462-m0ts1qip2sqr5elsl1iqpv31qe6q4444.apps.googleusercontent.com";</script>
+<script>if(window.PODM_GID){document.getElementById("lgTitle").textContent="เข้าใช้งานด้วยบัญชี Google";document.getElementById("lgMsg").innerHTML="ใช้แยกสิทธิ์แต่งรูปด้วย AI ของแต่ละบัญชี (คนละ 5 รูปต่อวัน) · Google ยืนยันบัญชีให้ · เซิร์ฟเวอร์ของแอปเก็บแค่อีเมลกับจำนวนรูปที่แต่งในวันนั้น · <a href=\"privacy.html\" style=\"color:inherit\">นโยบายความเป็นส่วนตัว</a>";var s=document.createElement("script");s.src="https://accounts.google.com/gsi/client";s.async=true;document.head.appendChild(s)}</script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=44"></script>
+<script type="module" src="app.js?v=45"></script>
 </body>
 </html>
