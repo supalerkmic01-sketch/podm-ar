@@ -77,6 +77,12 @@ body[data-mode=idle] .dock{background:linear-gradient(transparent,rgba(8,8,9,.82
 .textbtn{background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ink);opacity:.9;min-height:44px}
 body[data-mode=idle] .bar,body[data-mode=idle] .tray{display:none}
 body:not([data-mode=idle]) #cta{display:none}
+#login{display:grid;gap:10px;padding:16px 14px 12px;border-radius:24px;background:rgba(14,14,15,.78);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--edge)}
+body.needlogin #hud{display:none}
+#login input{min-height:50px;padding:10px 18px;border-radius:99px;border:1px solid var(--edge);background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:16px;text-align:center;outline:none}
+#login input:focus{border-color:var(--gold)}
+body.needlogin #cta>:not(#login){display:none!important}
+body:not(.needlogin) #login{display:none}
 body[data-mode=photo] #bShot,body[data-mode=live] #bSave{display:none}
 
 /* story-camera layout (live): a wheel of poses slides under a fixed shutter ring; gallery left, flip right, tools down the side */
@@ -202,9 +208,16 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   </div>
 
   <div id="cta">
+    <form id="login" novalidate>
+      <b style="font-size:17px;text-align:center">เข้าใช้งานด้วยอีเมล</b>
+      <input id="lgMail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" aria-label="อีเมล" required>
+      <button class="btn gold big" type="submit">เข้าใช้งาน</button>
+      <p class="fine" id="lgMsg">ใช้แยกสิทธิ์แต่งรูปด้วย AI ของแต่ละคน (คนละ 5 รูปต่อวัน) · อีเมลเก็บไว้ในเครื่องนี้เท่านั้น ไม่ถูกส่งออกไป</p>
+    </form>
     <button class="btn gold big" id="bLive" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>เปิดกล้อง</button>
     <button class="btn gold big" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>ถ่ายรูป</button>
     <button class="btn textbtn" id="bPick">หรือเลือกรูปจากเครื่อง</button>
+    <p class="fine" id="who">เข้าใช้ด้วย <b id="whoMail"></b> · <button type="button" id="bOut" style="background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:6px 2px">ออกจากระบบ</button></p>
     <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · หลังถ่าย รูปจะถูกส่งไปแต่งด้วย AI ที่ Cloudflare (ปิดได้ในตั้งค่า)</p>
   </div>
 
@@ -343,6 +356,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=43"></script>
+<script type="module" src="app.js?v=44"></script>
 </body>
 </html>

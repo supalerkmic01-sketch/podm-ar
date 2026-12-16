@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=43';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=43';
+import { createFace } from './face.js?v=44';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=44';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -374,9 +374,21 @@ function aiNeutral(im, base) {
   const id = ox.getImageData(0, 0, o.width, o.height), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * g[0]); d[i + 1] = Math.min(255, d[i + 1] * g[1]); d[i + 2] = Math.min(255, d[i + 2] * g[2]); }
   ox.putImageData(id, 0, 0); return o;
 }
+// "Login": the person enters an email on the first page; it names their own share of the AI allowance. It is kept on this phone only (never sent anywhere).
+// It is a name tag, not a checked identity — nobody verifies the address.
+const USER = { mail: '' }; try { USER.mail = (localStorage.getItem('podm-user') || '').trim().toLowerCase(); } catch {}
+const userOK = () => !!window.PODM_APP || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(USER.mail);
+function userUI() { document.body.classList.toggle('needlogin', !userOK()); const w = $('whoMail'); if (w) w.textContent = USER.mail; if ($('who')) $('who').hidden = !USER.mail || !!window.PODM_APP; }
+// Everyone shares one free daily allowance, so each phone gets its own small share of it: a few AI pictures a day (counted on the phone).
+// The owner opens the page once with ?ailimit=0 (no limit on that phone) or ?ailimit=8 (another number); it is remembered there.
+const CAP = (() => { const m = /[?&]ailimit=(\d+)/.exec(location.search); try { if (m) localStorage.setItem('podm-ai-max', m[1]); } catch {} let max = 5; try { const v = localStorage.getItem('podm-ai-max'); if (v != null && v !== '') max = +v; } catch {}
+  const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  const key = () => 'podm-ai-day:' + (USER.mail || '-'); const read = () => { try { const o = JSON.parse(localStorage.getItem(key()) || '{}'); return o.d === day() ? o.n | 0 : 0; } catch { return 0; } };
+  return { max, used: read, left: () => (max > 0 ? Math.max(0, max - read()) : Infinity), add: () => { try { localStorage.setItem(key(), JSON.stringify({ d: day(), n: read() + 1 })); } catch {} } }; })();
 async function aiRun() {
   if (AI.busy || S.mode !== 'photo') return;
   if (AI.img) { AI.on = !AI.on; aiUI(); dirty = true; return; }
+  if (CAP.left() <= 0) { AI.err = 'cap'; setHud(`${USER.mail || 'บัญชีนี้'} ใช้ AI ครบ ${CAP.max} รูปของวันนี้แล้ว · พรุ่งนี้ใช้ได้ใหม่ · รูปปกติใช้ได้ตามเดิม`); return; }
   AI.busy = true; AI.err = null; aiUI(); setHud('กำลังส่งรูปไปแต่งด้วย AI… ราว 5–10 วินาที'); const sig = aiSig();
   try {
     AI.cap = true; try { draw(performance.now() / 1000); } finally { AI.cap = false; }
@@ -390,10 +402,10 @@ async function aiRun() {
     let j; try { const r = await fetch(AI.url, { method: 'POST', body: fd, signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(to); }
     if (!j || !(j.image || j.url)) throw new Error((j && j.error) || 'no image');
     const im = new Image(); if (j.url) { im.crossOrigin = 'anonymous'; im.src = j.url; } else im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
-    AI.engine = j.engine || 'flux';
+    AI.engine = j.engine || 'flux'; CAP.add();
     if (S.mode !== 'photo' || aiSig() !== sig) return;
     let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? aiNeutral(im, c) : r.canvas; } // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
-    AI.img = pic; AI.on = true; AI.sig = sig; setHud(eng === 'qwen' && AI.engine !== 'qwen' ? 'ยังไม่ได้ใส่คีย์ Qwen ใน Worker · รูปนี้แต่งด้วย FLUX แทน' : `แต่งด้วย AI แล้ว (${AI.engine === 'qwen' ? 'Qwen' : 'FLUX'}) · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ`);
+    AI.img = pic; AI.on = true; AI.sig = sig; setHud(eng === 'qwen' && AI.engine !== 'qwen' ? 'ยังไม่ได้ใส่คีย์ Qwen ใน Worker · รูปนี้แต่งด้วย FLUX แทน' : `แต่งด้วย AI แล้ว (${AI.engine === 'qwen' ? 'Qwen' : 'FLUX'}) · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ` + (CAP.max > 0 ? ` · วันนี้เหลือ ${CAP.left()} รูป` : ''));
   } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
 }
@@ -1623,6 +1635,11 @@ if ($('tFloor')) { $('tFloor').checked = S.floor !== false; $('tFloor').addEvent
 if ($('tSound')) { $('tSound').checked = S.sound !== false; $('tSound').addEventListener('change', (e) => { S.sound = e.target.checked; saveSettings(); if (S.sound) snd('hello'); }); }
 $('tSkel').addEventListener('change', (e) => { S.skel = e.target.checked; saveSettings(); dirty = true; });
 for (const r of document.querySelectorAll('input[name=engine]')) { r.checked = r.value === (S.engine === 'qwen' ? 'qwen' : 'flux'); r.addEventListener('change', () => { if (r.checked) { S.engine = r.value; saveSettings(); dirty = true; setHud(r.value === 'qwen' ? 'เลือก Qwen แล้ว · กด ✨ เพื่อแต่งรูปนี้ใหม่' : 'เลือก FLUX แล้ว · กด ✨ เพื่อแต่งรูปนี้ใหม่'); } }); }
+if ($('login')) { $('login').addEventListener('submit', (e) => { e.preventDefault(); const v = String($('lgMail').value || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { $('lgMsg').textContent = 'อีเมลยังไม่ถูกต้อง · ลองตรวจอีกครั้ง'; $('lgMail').focus(); return; }
+    USER.mail = v; try { localStorage.setItem('podm-user', v); } catch {} userUI(); setHud(`ยินดีต้อนรับ ${v} · วันนี้แต่งรูปด้วย AI ได้อีก ${CAP.max > 0 ? CAP.left() + ' รูป' : 'ไม่จำกัด'}`); });
+  $('bOut').addEventListener('click', () => { USER.mail = ''; try { localStorage.removeItem('podm-user'); } catch {} $('lgMail').value = ''; userUI(); }); }
+userUI();
 if ($('tAuto')) { $('tAuto').checked = S.autoAI !== false; $('tAuto').addEventListener('change', (e) => { S.autoAI = e.target.checked; saveSettings(); }); }
 $('tAI').checked = S.ai; $('tAI').addEventListener('change', (e) => { S.ai = e.target.checked; saveSettings(); dirty = true; });
 $('tCard').addEventListener('change', (e) => { S.card = e.target.checked; saveSettings(); dirty = true; });
