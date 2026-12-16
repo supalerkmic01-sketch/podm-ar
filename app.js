@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=42';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=42';
+import { createFace } from './face.js?v=43';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=43';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -23,7 +23,7 @@ const S = {
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
 S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'smile'; S.pose = 'relaxed'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
-const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge, autoAI } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge, autoAI })); } catch {} };
+const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge, autoAI, engine } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge, autoAI, engine })); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
 const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d');
@@ -280,7 +280,7 @@ function flatten(now) {
 // "แต่งด้วย AI": the finished photo (without the stats card) goes to our Cloudflare Worker, an image model re-lights the character into the scene, the answer replaces the picture.
 // Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
 const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), full: !/[?&]ai=(light|char)/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
-const aiSig = () => JSON.stringify([S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
+const aiSig = () => JSON.stringify([S.engine, S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
 // After the AI version: one soft film finish over the WHOLE picture (her and the room together) — muted colour, lifted blacks, a warm-olive cast,
 // darker corners and fine grain. Sharing one grade is what makes her and the photo read as a single frame. Only with the default look; the other looks keep their own grade.
 const FIN = { on: !/[?&]fin=0/.test(location.search), g: null };
@@ -385,14 +385,15 @@ async function aiRun() {
     let maskC = null; if (COMP.ok && lastCO) { try { maskC = document.createElement('canvas'); maskC.width = 448; maskC.height = Math.round(448 * S.H / S.W); maskC.getContext('2d', { willReadFrequently: true }).drawImage(COMP.draw({ ...lastCO, dbg: 1 }), 0, 0, maskC.width, maskC.height); } catch { maskC = null; } }
     let plate = null, paC = null; if (maskC) { try { const mk2 = (o) => { const q = document.createElement('canvas'); q.width = maskC.width; q.height = maskC.height; q.getContext('2d').drawImage(COMP.draw(o), 0, 0, q.width, q.height); return q; }; plate = mk2({ ...lastCO, alpha: 0, shK: 0 }); paC = mk2({ ...lastCO, dbg: 2 }); COMP.draw(lastCO); } catch { plate = paC = null; } } // the same photo without her, and where the person is
     dirty = true;
-    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)), fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', c.width); fd.append('height', c.height); fd.append('e', S.pose); fd.append('m', PL.mode === 'selfie' ? 'selfie' : 'full'); // each emote has its own instruction for the AI (expression + style)
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)), fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', c.width); fd.append('height', c.height); fd.append('e', S.pose); fd.append('m', PL.mode === 'selfie' ? 'selfie' : 'full'); const eng = S.engine === 'qwen' ? 'qwen' : 'flux'; fd.append('g', eng); if (eng === 'qwen') fd.append('d', c.toDataURL('image/jpeg', .92)); // the second engine (Qwen, when its key is set in the Worker) takes the picture as text // each emote has its own instruction for the AI (expression + style)
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
     let j; try { const r = await fetch(AI.url, { method: 'POST', body: fd, signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(to); }
-    if (!j || !j.image) throw new Error((j && j.error) || 'no image');
-    const im = new Image(); im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
+    if (!j || !(j.image || j.url)) throw new Error((j && j.error) || 'no image');
+    const im = new Image(); if (j.url) { im.crossOrigin = 'anonymous'; im.src = j.url; } else im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
+    AI.engine = j.engine || 'flux';
     if (S.mode !== 'photo' || aiSig() !== sig) return;
     let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? aiNeutral(im, c) : r.canvas; } // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
-    AI.img = pic; AI.on = true; AI.sig = sig; setHud('แต่งด้วย AI แล้ว · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ');
+    AI.img = pic; AI.on = true; AI.sig = sig; setHud(eng === 'qwen' && AI.engine !== 'qwen' ? 'ยังไม่ได้ใส่คีย์ Qwen ใน Worker · รูปนี้แต่งด้วย FLUX แทน' : `แต่งด้วย AI แล้ว (${AI.engine === 'qwen' ? 'Qwen' : 'FLUX'}) · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ`);
   } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
 }
@@ -1621,6 +1622,7 @@ setTimeout(moodNote, 0);
 if ($('tFloor')) { $('tFloor').checked = S.floor !== false; $('tFloor').addEventListener('change', (e) => { S.floor = e.target.checked; saveSettings(); if (!S.floor && FLR.pin) setPin(null); dirty = true; }); }
 if ($('tSound')) { $('tSound').checked = S.sound !== false; $('tSound').addEventListener('change', (e) => { S.sound = e.target.checked; saveSettings(); if (S.sound) snd('hello'); }); }
 $('tSkel').addEventListener('change', (e) => { S.skel = e.target.checked; saveSettings(); dirty = true; });
+for (const r of document.querySelectorAll('input[name=engine]')) { r.checked = r.value === (S.engine === 'qwen' ? 'qwen' : 'flux'); r.addEventListener('change', () => { if (r.checked) { S.engine = r.value; saveSettings(); dirty = true; setHud(r.value === 'qwen' ? 'เลือก Qwen แล้ว · กด ✨ เพื่อแต่งรูปนี้ใหม่' : 'เลือก FLUX แล้ว · กด ✨ เพื่อแต่งรูปนี้ใหม่'); } }); }
 if ($('tAuto')) { $('tAuto').checked = S.autoAI !== false; $('tAuto').addEventListener('change', (e) => { S.autoAI = e.target.checked; saveSettings(); }); }
 $('tAI').checked = S.ai; $('tAI').addEventListener('change', (e) => { S.ai = e.target.checked; saveSettings(); dirty = true; });
 $('tCard').addEventListener('change', (e) => { S.card = e.target.checked; saveSettings(); dirty = true; });

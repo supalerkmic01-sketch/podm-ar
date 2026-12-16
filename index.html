@@ -235,6 +235,10 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   <label class="sw"><span>วันนี้ทำสถิติใหม่ (PB)<small id="moodNote"></small></span><input type="checkbox" id="tPb"></label>
   <label class="sw"><span>การ์ดสถิติวิ่งบนรูป</span><input type="checkbox" id="tCard" checked></label>
   <label class="sw"><span>แต่งด้วย AI อัตโนมัติหลังถ่าย<small>ส่งรูปไปประมวลผลที่ Cloudflare ทุกครั้งที่ถ่าย · ปิดได้ แล้วกดปุ่ม ✨ เองเมื่ออยากใช้</small></span><input type="checkbox" id="tAuto" checked></label>
+  <div class="row" style="display:grid;gap:8px;padding:10px 0"><span style="font-weight:600">โมเดล AI ที่ใช้แต่งรูป</span><div class="chips">
+    <label><input type="radio" name="engine" value="flux" checked><span>FLUX (ฟรี)</span></label>
+    <label><input type="radio" name="engine" value="qwen"><span>Qwen</span></label>
+  </div><small style="opacity:.7">FLUX ประมวลผลที่ Cloudflare · Qwen ส่งรูปไปประมวลผลที่ Alibaba Cloud (สิงคโปร์) และใช้ได้เมื่อเจ้าของระบบใส่คีย์แล้วเท่านั้น</small></div>
   <label class="sw"><span>ทดลอง: เกลี่ยสีด้วย AI หลังถ่าย<small>ฟรี ทำในเครื่อง ไม่ส่งรูปออก · ครั้งแรกโหลด ~20 MB</small></span><input type="checkbox" id="tAI"></label>
 
   <h3>น้องยืนตรงไหน</h3>
@@ -339,6 +343,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=42"></script>
+<script type="module" src="app.js?v=43"></script>
 </body>
 </html>
