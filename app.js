@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=34';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=34';
+import { createFace } from './face.js?v=35';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=35';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -1484,8 +1484,8 @@ function draw(t) {
     if (h !== FLAT.hash) { FLAT.hash = h; FLAT.hashT = performance.now(); }
   }
   if (FLAT.hold) { octx.drawImage(FLAT.hold, 0, 0, S.W, S.H); if (S.mode === 'photo' && S.card) drawCard(); return; } // shutter pressed: the last picture stands still (grid gone) while the photo is finished behind it
-  if (ring && S.mode === 'live' && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
-  if (S.mode === 'live' && floorOn()) drawFloor(); else FLR.hit = false;
+  if (ring && S.mode === 'live' && !shooting && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
+  if (S.mode === 'live' && !shooting && !FLAT.hold && floorOn()) drawFloor(); else FLR.hit = false; // from the moment the shutter is pressed nothing of the floor guide is drawn any more, whatever happens to the capture
   if (AI.img && AI.on && S.mode === 'photo') { octx.drawImage(AI.img, 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
