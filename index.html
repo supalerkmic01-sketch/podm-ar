@@ -205,7 +205,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
     <button class="btn gold big" id="bLive" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>เปิดกล้อง</button>
     <button class="btn gold big" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>ถ่ายรูป</button>
     <button class="btn textbtn" id="bPick">หรือเลือกรูปจากเครื่อง</button>
-    <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · รูปอยู่ในเครื่องคุณ เว้นแต่กด “แต่งด้วย AI” (ส่งไปประมวลผลที่ Cloudflare)</p>
+    <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · หลังถ่าย รูปจะถูกส่งไปแต่งด้วย AI ที่ Cloudflare (ปิดได้ในตั้งค่า)</p>
   </div>
 
   <div class="bar">
@@ -234,6 +234,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   </div>
   <label class="sw"><span>วันนี้ทำสถิติใหม่ (PB)<small id="moodNote"></small></span><input type="checkbox" id="tPb"></label>
   <label class="sw"><span>การ์ดสถิติวิ่งบนรูป</span><input type="checkbox" id="tCard" checked></label>
+  <label class="sw"><span>แต่งด้วย AI อัตโนมัติหลังถ่าย<small>ส่งรูปไปประมวลผลที่ Cloudflare ทุกครั้งที่ถ่าย · ปิดได้ แล้วกดปุ่ม ✨ เองเมื่ออยากใช้</small></span><input type="checkbox" id="tAuto" checked></label>
   <label class="sw"><span>ทดลอง: เกลี่ยสีด้วย AI หลังถ่าย<small>ฟรี ทำในเครื่อง ไม่ส่งรูปออก · ครั้งแรกโหลด ~20 MB</small></span><input type="checkbox" id="tAI"></label>
 
   <h3>น้องยืนตรงไหน</h3>
@@ -338,6 +339,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=25"></script>
+<script type="module" src="app.js?v=26"></script>
 </body>
 </html>
