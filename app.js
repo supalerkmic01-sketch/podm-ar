@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=24';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=24';
+import { createFace } from './face.js?v=25';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=25';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -334,7 +334,7 @@ async function aiRun() {
     c.getContext('2d').drawImage(out, 0, 0, c.width, c.height);
     let maskC = null; if (COMP.ok && lastCO) { try { maskC = document.createElement('canvas'); maskC.width = 224; maskC.height = Math.round(224 * S.H / S.W); maskC.getContext('2d', { willReadFrequently: true }).drawImage(COMP.draw({ ...lastCO, dbg: 1 }), 0, 0, maskC.width, maskC.height); } catch { maskC = null; } }
     dirty = true;
-    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)), fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', c.width); fd.append('height', c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)), fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', c.width); fd.append('height', c.height); fd.append('e', S.pose); // each emote has its own instruction for the AI (expression + style)
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
     let j; try { const r = await fetch(AI.url, { method: 'POST', body: fd, signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(to); }
     if (!j || !j.image) throw new Error((j && j.error) || 'no image');
