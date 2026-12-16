@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=21';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=21';
+import { createFace } from './face.js?v=22';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=22';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -19,11 +19,11 @@ const CAN_LIVE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedi
 const S = {
   mode: 'idle', W: 900, H: 1200, mirror: false, lm: null, hasMask: false, m: null,
   pose: 'hugpeace', place: 'auto', side: 'auto', size: 1, skel: false, card: true,
-  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'smile', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true, ai: false,
+  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'smile', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true, ai: false, where: 'สวนเบญจกิติ · Lake Loop · Solo Run', hr: '142', badge: 'ถ่าน +1 · Grit +105',
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
 S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'smile'; S.pose = 'hugpeace'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
-const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor , ai})); } catch {} };
+const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge })); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
 const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d');
@@ -289,7 +289,7 @@ function aiCompose(im, base, maskC) {
   const ga = gray(base), gb = gray(im); let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
   for (let i = 0; i < N; i++) if (core[i] > .6) { n++; sa += ga[i]; sb += gb[i]; saa += ga[i] * ga[i]; sbb += gb[i] * gb[i]; sab += ga[i] * gb[i]; }
   const va = saa - sa * sa / Math.max(1, n), vb = sbb - sb * sb / Math.max(1, n), sim = n > 30 && va > 0 && vb > 0 ? (sab - sa * sb / n) / Math.sqrt(va * vb) : 0;
-  for (let i = 0; i < N; i++) { const a = Math.min(1, Math.max(0, (m[i] - .05) * 4)); md.data[4 * i] = md.data[4 * i + 1] = md.data[4 * i + 2] = 255; md.data[4 * i + 3] = Math.round(a * 255); }
+  for (let i = 0; i < N; i++) { const a = Math.min(1, Math.max(0, (m[i] - .5) * 5)); md.data[4 * i] = md.data[4 * i + 1] = md.data[4 * i + 2] = 255; md.data[4 * i + 3] = Math.round(a * 255); }
   mx.putImageData(md, 0, 0);
   const o = document.createElement('canvas'); o.width = S.W; o.height = S.H; const ox = o.getContext('2d'); ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'high';
   // Her drawing stays ours, pixel for pixel: from the AI picture we take only the LIGHT — how much brighter/darker and which colour each area became,
@@ -304,7 +304,7 @@ function aiCompose(im, base, maskC) {
   const blurF = (f) => { const t2 = new Float32Array(LN), Rr = Math.max(3, Math.round(lh * .09)); for (let pass = 0; pass < 2; pass++) { for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { let a = 0; for (let k = -Rr; k <= Rr; k++) { const xx = x + k; if (xx >= 0 && xx < lw) a += f[y * lw + xx]; } t2[y * lw + x] = a; } for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { let a = 0; for (let k = -Rr; k <= Rr; k++) { const yy = y + k; if (yy >= 0 && yy < lh) a += t2[yy * lw + x]; } f[y * lw + x] = a; } } };
   for (let i = 0; i < LN; i++) { wsum[i] = wgt[i]; for (let k = 0; k < 3; k++) { acc[k][0][i] = la[4 * i + k] * wgt[i]; acc[k][1][i] = lb[4 * i + k] * wgt[i]; } }
   blurF(wsum); for (let k = 0; k < 3; k++) { blurF(acc[k][0]); blurF(acc[k][1]); }
-  for (let i = 0; i < LN; i++) for (let k = 0; k < 3; k++) { const w = wsum[i], r = w > 1e-3 ? Math.min(1.6, Math.max(.6, (acc[k][1][i] + 12 * w) / (acc[k][0][i] + 12 * w))) : 1; lb[4 * i + k] = Math.round(r * 127.5); lb[4 * i + 3] = 255; }
+  for (let i = 0; i < LN; i++) for (let k = 0; k < 3; k++) { const w = wsum[i], r = w > 1e-3 ? Math.min(1.6, Math.max(.6, (acc[k][1][i] + 12 * w) / (acc[k][0][i] + 12 * w))) : 1; lb[4 * i + k] = Math.round((1 + (r - 1) * .8) * 127.5); lb[4 * i + 3] = 255; }
   lx.putImageData(lbI, 0, 0);
   const rc = document.createElement('canvas'); rc.width = S.W; rc.height = S.H; const rx = rc.getContext('2d', { willReadFrequently: true }); rx.imageSmoothingEnabled = true; rx.imageSmoothingQuality = 'high';
   rx.filter = 'none'; rx.drawImage(lc, 0, 0, S.W, S.H); const rd = rx.getImageData(0, 0, S.W, S.H).data;
@@ -1323,21 +1323,38 @@ function pace() {
   if (!(km > 0) || !(sec > 0)) return '–';
   const s = Math.round(sec / km); return `${Math.floor(s / 60)}'${String(s % 60).padStart(2, '0')}"`;
 }
-function drawCard() {
-  const W = S.W, H = S.H, u = Math.min(W, H) / 100, x = octx;
-  const cw = Math.min(W - 8 * u, 56 * u), ch = 24 * u, py = H - 4 * u - ch;
-  const px = PL.side === 'left' ? W - 4 * u - cw : 4 * u; // keep the card away from the character
-  x.fillStyle = 'rgba(21,20,19,.88)'; rrect(px, py, cw, ch, 3 * u); x.fill();
-  x.strokeStyle = '#c9a24a'; x.lineWidth = Math.max(1.5, .35 * u); rrect(px, py, cw, ch, 3 * u); x.stroke();
-  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-  x.fillStyle = '#c9a24a'; x.font = `700 ${4.2 * u}px Kanit, sans-serif`; x.fillText('PODM', px + 4 * u, py + 7.4 * u);
-  x.fillStyle = 'rgba(255,255,255,.75)'; x.font = `500 ${2.8 * u}px "IBM Plex Sans Thai", sans-serif`;
-  x.textAlign = 'right'; x.fillText(new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }), px + cw - 4 * u, py + 7 * u);
-  x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = `700 ${9 * u}px Kanit, sans-serif`;
-  const km = (parseFloat(String(S.km).replace(',', '.')) || 0).toFixed(2); x.fillText(km, px + 4 * u, py + 16.6 * u);
-  const kw = x.measureText(km).width; x.font = `600 ${3.6 * u}px Kanit, sans-serif`; x.fillText('กม.', px + 5.2 * u + kw, py + 16.6 * u);
-  x.font = `500 ${3 * u}px "IBM Plex Sans Thai", sans-serif`; x.fillStyle = 'rgba(255,255,255,.88)';
-  x.fillText(`เวลา ${S.time || '–'}   ·   เพซ ${pace()} /กม.`, px + 4 * u, py + 21.4 * u);
+function drawCard() { // the run, laid over the bottom of the photo like a story: place · big distance · time / pace / heart · reward pill · route · PODM
+  const W = S.W, H = S.H, u = Math.min(W / 100, H / 172), x = octx, L = 6 * u; // sized for a tall story frame; on a squarer photo it shrinks so it stays in the bottom third
+  x.save();
+  const g = x.createLinearGradient(0, H - 64 * u, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.4, 'rgba(0,0,0,.26)'); g.addColorStop(1, 'rgba(0,0,0,.66)');
+  x.fillStyle = g; x.fillRect(0, H - 64 * u, W, 64 * u);
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 1.4 * u; x.shadowOffsetY = .2 * u;
+  const TH = '"IBM Plex Sans Thai", Kanit, sans-serif';
+  if (S.where) { x.fillStyle = 'rgba(255,255,255,.96)'; x.font = `500 ${3 * u}px ${TH}`; x.fillText(String(S.where).slice(0, 48), L, H - 44.5 * u, W - 2 * L); }
+  const kmN = parseFloat(String(S.km).replace(',', '.')) || 0, km = String(Math.round(kmN * 100) / 100);
+  x.fillStyle = '#fff'; x.font = `700 ${16.5 * u}px Kanit, sans-serif`; x.fillText(km, L - .6 * u, H - 28.2 * u);
+  const kw = x.measureText(km).width; x.font = `500 ${3.8 * u}px ${TH}`; x.fillStyle = 'rgba(255,255,255,.92)'; x.fillText('กม.', L + kw + 1.2 * u, H - 28.2 * u);
+  const cols = [[S.time || '–', 'เวลา'], [pace(), 'เพซ /กม.']]; if (S.hr && String(S.hr).trim()) cols.push([String(S.hr).trim().slice(0, 4), 'หัวใจ']);
+  let cx = L; for (const [v, lab] of cols) {
+    x.fillStyle = '#fff'; x.font = `700 ${5.2 * u}px Kanit, sans-serif`; x.fillText(v, cx, H - 19.3 * u); const vw = x.measureText(v).width;
+    x.fillStyle = 'rgba(255,255,255,.82)'; x.font = `500 ${2.5 * u}px ${TH}`; x.fillText(lab, cx, H - 15 * u); cx += Math.max(vw, x.measureText(lab).width) + 5.4 * u;
+  }
+  if (S.badge && String(S.badge).trim()) { // reward pill
+    const t = '🔥 ' + String(S.badge).trim().slice(0, 36); x.font = `500 ${2.7 * u}px ${TH}`; const tw = x.measureText(t).width, ph = 5.2 * u, py = H - 12.4 * u;
+    x.shadowColor = 'transparent'; x.fillStyle = 'rgba(22,22,22,.74)'; rrect(L, py, tw + 5 * u, ph, ph / 2); x.fill();
+    x.fillStyle = '#eccb78'; x.fillText(t, L + 2.5 * u, py + ph * .68);
+  }
+  // route: a small loop in gold with the finish dot (a stand-in shape until the app hands over the real track)
+  { const ox = W - 26 * u, oy = H - 35.5 * u, sx = 19 * u, sy = 13.5 * u, P = [[.08, .5], [.1, .22], [.3, .2], [.42, .06], [.62, .12], [.78, .04], [.95, .2], [.93, .5], [.98, .78], [.82, .95], [.6, .84], [.4, .92], [.2, .86], [.12, .7]];
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 1.2 * u; x.strokeStyle = '#eccb78'; x.lineWidth = .75 * u; x.lineJoin = x.lineCap = 'round'; x.beginPath();
+    const pt = (k) => { const q = P[(k + P.length) % P.length]; return [ox + q[0] * sx, oy + q[1] * sy]; };
+    for (let k = 0; k < P.length; k++) { const a = pt(k), b = pt(k + 1), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (!k) { const z = pt(-1); x.moveTo((z[0] + a[0]) / 2, (z[1] + a[1]) / 2); } x.quadraticCurveTo(a[0], a[1], m[0], m[1]); }
+    x.closePath(); x.stroke();
+    const e = pt(9); x.fillStyle = '#fff'; x.beginPath(); x.arc(e[0], e[1], 1.05 * u, 0, 7); x.fill(); x.strokeStyle = '#eccb78'; x.lineWidth = .45 * u; x.stroke(); }
+  // PODM mark
+  { const hx = W - 20.3 * u, hy = H - 10.2 * u, r = 1.35 * u; x.shadowColor = 'rgba(0,0,0,.45)'; x.fillStyle = '#eccb78'; x.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; x[k ? 'lineTo' : 'moveTo'](hx + r * Math.cos(a), hy + r * Math.sin(a)); } x.closePath(); x.fill();
+    x.fillStyle = '#fff'; x.font = `700 ${3 * u}px Kanit, sans-serif`; let lx = hx + 2.6 * u; for (const ch of 'PODM') { x.fillText(ch, lx, hy + 1.05 * u); lx += x.measureText(ch).width + .55 * u; } }
+  x.restore();
 }
 // camera grain on the character so she sits in the photo instead of on top of it (as ARKit/RealityKit do)
 const grain = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); const im = x.createImageData(128, 128);
@@ -1486,6 +1503,7 @@ $('tAI').checked = S.ai; $('tAI').addEventListener('change', (e) => { S.ai = e.t
 $('tCard').addEventListener('change', (e) => { S.card = e.target.checked; saveSettings(); dirty = true; });
 if ($('tEnh')) { $('tEnh').checked = S.enh; $('tEnh').addEventListener('change', (e) => { S.enh = e.target.checked; saveSettings(); EP.ready = false; if (S.mode === 'photo') { enhanceStill(); estimateLight(); } dirty = true; }); }
 $('km').value = S.km; $('time').value = S.time;
+for (const k of ['where', 'hr', 'badge']) { const el = $(k); if (el) { el.value = S[k] ?? ''; el.addEventListener('input', (e) => { S[k] = e.target.value; saveSettings(); dirty = true; }); } }
 $('km').addEventListener('input', (e) => { S.km = e.target.value; saveSettings(); dirty = true; });
 $('time').addEventListener('input', (e) => { S.time = e.target.value; saveSettings(); dirty = true; });
 $('bCam').onclick = () => $('fCam').click();

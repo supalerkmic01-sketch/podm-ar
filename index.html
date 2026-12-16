@@ -224,10 +224,13 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   <div class="grab"></div>
   <h2>เพิ่มเติม <button class="ib" id="bSheetX" style="background:rgba(255,255,255,.1);border:0;width:44px;height:44px" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
 
-  <h3>ข้อมูลวิ่ง (ขึ้นบนการ์ดในรูป)</h3>
+  <h3>ข้อมูลวิ่ง (ขึ้นบนรูปหลังถ่าย)</h3>
   <div class="run">
     <label>ระยะ (กม.)<input id="km" inputmode="decimal" value="5.02"></label>
     <label>เวลา (นาที:วินาที)<input id="time" inputmode="numeric" value="28:41"></label>
+    <label>หัวใจ (ครั้ง/นาที)<input id="hr" inputmode="numeric" value="142"></label>
+    <label>รางวัล<input id="badge" value="ถ่าน +1 · Grit +105"></label>
+    <label style="grid-column:1/-1">สถานที่ · เส้นทาง · แบบการวิ่ง<input id="where" value="สวนเบญจกิติ · Lake Loop · Solo Run"></label>
   </div>
   <label class="sw"><span>วันนี้ทำสถิติใหม่ (PB)<small id="moodNote"></small></span><input type="checkbox" id="tPb"></label>
   <label class="sw"><span>การ์ดสถิติวิ่งบนรูป</span><input type="checkbox" id="tCard" checked></label>
@@ -335,6 +338,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>
