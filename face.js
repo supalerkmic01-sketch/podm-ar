@@ -73,6 +73,10 @@ float rimY(float X, bool upper) {
   float sh = (1. - smoothstep(0., .0042, rimY(X, true) - Y)) * .42 + (1. - smoothstep(0., .002, Y - rimY(X, false))) * .12;
   col *= 1. - sh * (1. - lid);
   col = mix(col, skinC, lid);
+  // a closed eye is a drawn lash line along the lid edge (the liner mesh sinks into the head when the lid is held shut, e.g. a wink)
+  float shut = smoothstep(.5, .68, eUa), lw = .0011 + .0007 * smoothstep(rUX[0], rUX[31], X);
+  float lash = (1. - smoothstep(lw, lw + aa * 1.5, abs(Y - (yu - .0006)))) * smoothstep(rUX[0] - .001, rUX[0] + .003, X) * (1. - smoothstep(rUX[31] - .001, rUX[31] + .0035, X));
+  col = mix(col, vec3(.035, .022, .02), lash * shut);
   diffuseColor.rgb = col;`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, .6, lid);');
     };
     m.needsUpdate = true;
@@ -154,11 +158,12 @@ float rimY(float X, bool upper) {
   const tq = new THREE.Quaternion();
   const rot = (n, a) => { const b = bones[n]; if (!b) return; b.quaternion.copy(tq.setFromAxisAngle(axis[n], a).multiply(rest[n])); };
   const cur = { m: {}, jaw: 0, up: 0, lo: 0 };
-  let target = EXPR.smile, blinkT = 2, blinkPh = -1;
-  const MK = ['mSmile', 'mFrown', 'bAngry', 'bSad', 'bUp'];
+  let target = EXPR.smile, blinkT = 2, blinkPh = -1, winkSide = null, winkA = 0;
+  const MK = ['mSmile', 'mFrown', 'bAngry', 'bSad', 'bUp']; let lastWink = 'L', winkAmt = .86;
   return {
     ok: !!bones.Jaw && !!bones.LidUp_L,
     set(name) { target = EXPR[name] || EXPR.normal; },
+    wink(side, amt = .86) { winkSide = side === 'L' || side === 'R' ? side : null; winkAmt = amt; }, // one eye held shut (a happy wink); null = both open
     // eye direction in model space: x + = toward the character's left (screen right when she faces the camera), y + = up
     look(x, y) { gaze.x = x; gaze.y = y; for (const s of ['L', 'R']) { const u = eyeUniforms[s]; if (u) u.eF.value.set(eyeBase[s].x + x * .34, eyeBase[s].y + y * .22, eyeBase[s].z).normalize(); } },
     // dt: seconds; blink: allow automatic blinking; instant: jump straight to the target
@@ -178,8 +183,10 @@ float rimY(float X, bool upper) {
         const d = m.morphTargetDictionary, inf = m.morphTargetInfluences;
         for (const n in d) inf[d[n]] = cur.m[n] || 0;
       }
-      rot('Jaw', jaw); rot('LidUp_L', up); rot('LidUp_R', up); rot('LidLo_L', -lo); rot('LidLo_R', -lo);
-      for (const s of ['L', 'R']) { const u = eyeUniforms[s]; if (u) { u.eUa.value = up; u.eLa.value = lo; } }
+      winkA += ((winkSide ? 1 : 0) - winkA) * k; const wU = (s) => (s === winkSide || (!winkSide && winkA > .02 && s === lastWink) ? Math.max(up, winkAmt * winkA) : up * (1 - .85 * winkA)), wL = (s) => (s === winkSide ? lo + .1 * winkA : lo);
+      if (winkSide) lastWink = winkSide;
+      rot('Jaw', jaw); rot('LidUp_L', wU('L')); rot('LidUp_R', wU('R')); rot('LidLo_L', -wL('L')); rot('LidLo_R', -wL('R'));
+      for (const s of ['L', 'R']) { const u = eyeUniforms[s]; if (u) { u.eUa.value = wU(s); u.eLa.value = wL(s); } }
       lidU.value = up;
     },
   };

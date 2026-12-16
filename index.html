@@ -178,13 +178,8 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
     </div>
     <div class="panel on" data-p="pose"><div class="chips" id="cPose">
       <label><input type="radio" name="pose" value="hugpeace" checked><span>กอดคอ ✌</span></label>
-      <label><input type="radio" name="pose" value="peace"><span>ชูสองนิ้ว</span></label>
-      <label><input type="radio" name="pose" value="hug"><span>กอดคอ 👋</span></label>
-      <label><input type="radio" name="pose" value="wave"><span>โบกมือ</span></label>
-      <label><input type="radio" name="pose" value="cheer"><span>ชูแขนฉลอง</span></label>
-      <label><input type="radio" name="pose" value="hips"><span>เท้าเอว</span></label>
-      <label><input type="radio" name="pose" value="relaxed"><span>ยืนชิล</span></label>
-      <label><input type="radio" name="pose" value="mirror"><span>ทำท่าตามฉัน</span></label>
+      <label><input type="radio" name="pose" value="hugthumb"><span>กอดคอ 👍</span></label>
+      <label><input type="radio" name="pose" value="hugwave"><span>กอดคอ 🙌</span></label>
     </div></div>
     <div class="panel" data-p="mood"><div class="chips" id="cMood">
       <label><input type="radio" name="mood" value="auto" checked><span>ตามผลวิ่ง</span></label>
@@ -271,7 +266,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
       <label><input type="radio" name="light" value="flash"><span>แฟลช/แสงจอ</span></label>
     </div>
   <h3>การทำงาน</h3>
-  <label class="sw"><span>น้องทำท่าตามคุณ<small>ชูสองมือ = เชียร์ · ยกมือ = โบกมือ · เท้าเอว = เท้าเอว</small></span><input type="checkbox" id="tFollow" checked></label>
+  <label class="sw" hidden><span>น้องทำท่าตามคุณ<small>ชูสองมือ = เชียร์ · ยกมือ = โบกมือ · เท้าเอว = เท้าเอว</small></span><input type="checkbox" id="tFollow" checked></label>
   <label class="sw"><span>เสียง</span><input type="checkbox" id="tSound" checked></label>
   <label class="sw"><span>ปรับแสงและความคมอัตโนมัติ</span><input type="checkbox" id="tEnh" checked></label>
   <label class="sw"><span>โหมดนักพัฒนา<small>แสดงจุดร่างกาย 33 จุดและค่าที่ระบบอ่านได้</small></span><input type="checkbox" id="tSkel"></label>
@@ -306,8 +301,8 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   new MutationObserver(() => { const m = B.dataset.mode; if (m === last) return; last = m; sheet(false);
     if (m === 'photo') { setTab('look'); tray(true, true); } else { tray(false); if (m === 'live') setTab('mood'); } }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
   // pose wheel: the item resting under the shutter ring is the pose; tap a neighbour or slide to change it
-  const EMO = { hugpeace: '🤗', peace: '✌️', hug: '🫂', wave: '👋', cheer: '🙌', hips: '💁', relaxed: '😌', mirror: '🪞' };
-  const NAME = { hugpeace: 'กอดคอ + ชูสองนิ้ว', peace: 'ชูสองนิ้ว', hug: 'กอดคอ + โบกมือ', wave: 'โบกมือ', cheer: 'ชูแขนฉลอง', hips: 'เท้าเอว', relaxed: 'ยืนชิล', mirror: 'ทำท่าตามฉัน' };
+  const EMO = { hugpeace: '✌️', hugthumb: '👍', hugwave: '🙌' };
+  const NAME = { hugpeace: 'กอดคอ + ชูสองนิ้ว', hugthumb: 'กอดคอ + ยกนิ้วโป้ง', hugwave: 'กอดคอ + ชูแขนดีใจ' };
   const wheel = $('wheel'), wname = $('wheelName'), poses = [...document.querySelectorAll('input[name=pose]')];
   for (const r of poses) { const b = document.createElement('button'); b.className = 'wi'; b.type = 'button'; b.dataset.v = r.value; b.setAttribute('role', 'option'); b.title = NAME[r.value] || r.value; b.setAttribute('aria-label', b.title); b.textContent = EMO[r.value] || '•';
     b.addEventListener('click', () => { pick(b.dataset.v); goal = b; clearTimeout(gt); gt = setTimeout(() => { if (goal === b) { goal = null; hold = b; holdT = performance.now() + 400; wheel.scrollTo({ left: centre(b) }); mark(b.dataset.v); } }, 1400); wheel.scrollTo({ left: centre(b), behavior: 'smooth' }); }); wheel.appendChild(b); }
@@ -340,6 +335,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=20';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=20';
+import { createFace } from './face.js?v=21';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -294,11 +294,17 @@ function aiCompose(im, base, maskC) {
   const o = document.createElement('canvas'); o.width = S.W; o.height = S.H; const ox = o.getContext('2d'); ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'high';
   // Her drawing stays ours, pixel for pixel: from the AI picture we take only the LIGHT — how much brighter/darker and which colour each area became,
   // measured on blurred copies (so no AI line, eye or edge can come through) — and multiply our own picture by it.
-  const lw = Math.max(48, Math.round(S.W / 14)), lh = Math.max(48, Math.round(S.H / 14)), lc = document.createElement('canvas'); lc.width = lw; lc.height = lh; const lx = lc.getContext('2d', { willReadFrequently: true });
+  const Q = 4, lw = Math.floor(mw / Q), lh = Math.floor(mh / Q), LN = lw * lh, lc = document.createElement('canvas'); lc.width = lw; lc.height = lh; const lx = lc.getContext('2d', { willReadFrequently: true });
   lx.imageSmoothingEnabled = true; lx.imageSmoothingQuality = 'high';
   const low = (src) => { lx.drawImage(src, 0, 0, lw, lh); return lx.getImageData(0, 0, lw, lh); };
   const la = low(base).data, lbI = low(im), lb = lbI.data;
-  for (let i = 0; i < lw * lh * 4; i += 4) for (let k = 0; k < 3; k++) { const r = Math.min(1.9, Math.max(.45, (lb[i + k] + 10) / (la[i + k] + 10))); lb[i + k] = Math.round(r * 127.5); }
+  // weights: only well inside her (the AI may have drawn her a little thinner or shifted — edges would mix in the background)
+  const wgt = new Float32Array(LN); for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { let a = 1; for (let v = 0; v < Q; v++) for (let u = 0; u < Q; u++) a = Math.min(a, core[(y * Q + v) * mw + x * Q + u]); wgt[y * lw + x] = Math.max(0, (a - .6) / .4); }
+  const acc = [0, 1, 2].map(() => [new Float32Array(LN), new Float32Array(LN)]), wsum = new Float32Array(LN);
+  const blurF = (f) => { const t2 = new Float32Array(LN), Rr = Math.max(3, Math.round(lh * .09)); for (let pass = 0; pass < 2; pass++) { for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { let a = 0; for (let k = -Rr; k <= Rr; k++) { const xx = x + k; if (xx >= 0 && xx < lw) a += f[y * lw + xx]; } t2[y * lw + x] = a; } for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { let a = 0; for (let k = -Rr; k <= Rr; k++) { const yy = y + k; if (yy >= 0 && yy < lh) a += t2[yy * lw + x]; } f[y * lw + x] = a; } } };
+  for (let i = 0; i < LN; i++) { wsum[i] = wgt[i]; for (let k = 0; k < 3; k++) { acc[k][0][i] = la[4 * i + k] * wgt[i]; acc[k][1][i] = lb[4 * i + k] * wgt[i]; } }
+  blurF(wsum); for (let k = 0; k < 3; k++) { blurF(acc[k][0]); blurF(acc[k][1]); }
+  for (let i = 0; i < LN; i++) for (let k = 0; k < 3; k++) { const w = wsum[i], r = w > 1e-3 ? Math.min(1.6, Math.max(.6, (acc[k][1][i] + 12 * w) / (acc[k][0][i] + 12 * w))) : 1; lb[4 * i + k] = Math.round(r * 127.5); lb[4 * i + 3] = 255; }
   lx.putImageData(lbI, 0, 0);
   const rc = document.createElement('canvas'); rc.width = S.W; rc.height = S.H; const rx = rc.getContext('2d', { willReadFrequently: true }); rx.imageSmoothingEnabled = true; rx.imageSmoothingQuality = 'high';
   rx.filter = 'none'; rx.drawImage(lc, 0, 0, S.W, S.H); const rd = rx.getImageData(0, 0, S.W, S.H).data;
@@ -523,6 +529,7 @@ const HANDS = {
   open: {}, soft: { Index: [.25, .2], Middle: [.3, .25], Ring: [.35, .3], Pinky: [.4, .3], Thumb: [.15, .1] },
   peace: { Index: [0, 0, .14], Middle: [0, 0, -.12], Ring: [1.5, 1.4], Pinky: [1.5, 1.4], Thumb: [.75, .8] },
   rest: { Index: [.45, .4], Middle: [.5, .45], Ring: [.55, .5], Pinky: [.6, .5], Thumb: [.25, .2] },
+  thumb: { Index: [1.5, 1.5], Middle: [1.55, 1.5], Ring: [1.55, 1.5], Pinky: [1.55, 1.5], Thumb: [0, 0] },
 };
 function handShape(side, shape) {
   const h = HANDS[shape] || {}; for (const f in h) { const [c1, c2, sp] = h[f]; if (sp) spread(`${side}Hand${f}1`, sp); curl(`${side}Hand${f}1`, c1); curl(`${side}Hand${f}2`, c2); }
@@ -572,6 +579,19 @@ function peaceArm(side) {
   aim(side + 'Hand', side + 'HandMiddle1', [o * .05, 1, .12]);
   handShape(side, 'peace');
 }
+function thumbArm(side) { // a thumbs-up held in front of her shoulder: knuckles toward her middle, palm toward herself, thumb to the sky
+  const o = side === 'Left' ? 1 : -1;
+  const close = PL.mode === 'selfie'; // close up only her head is in the picture: bring the thumb up beside her chin so it is in the frame
+  ik(side, headW(close ? [o * .19, -.02, .1] : [o * .3, -.2, .3]), toWorldDir([o, -1, -.25]).clone());
+  aim(side + 'Hand', side + 'HandMiddle1', [-o, .12, .1]);
+  palmTo(side, toWorldDir([0, 0, -1]).clone());
+  handShape(side, 'thumb');
+}
+function highArm(side) { // arm thrown up and out, open hand: "we did it!"
+  const o = side === 'Left' ? 1 : -1;
+  if (PL.mode === 'selfie') { ik(side, headW([o * .19, .0, .1]), toWorldDir([o, -1.1, -.2]).clone()); palmTo(side, toWorldDir([0, 0, 1]).clone()); aim(side + 'Hand', side + 'HandMiddle1', [o * .08, 1, .1]); handShape(side, 'open'); return; } // close up: an open hand waving beside her face
+  aim(side + 'Arm', side + 'ForeArm', [o * .8, .7, .1]); aim(side + 'ForeArm', side + 'Hand', [o * .45, 1, .12]); handShape(side, 'open');
+}
 function hugArm(side) {
   const o = side === 'Left' ? 1 : -1; let T = PL.hugT;
   if (!T) T = rig.localToWorld(new V3(o * .55, 1.0, -.12));
@@ -597,6 +617,9 @@ function applyPoseRaw(name, t, outerSg, tilt) {
   else if (name === 'peace') { relaxedArm(inner); peaceArm(outer); }
   else if (name === 'hug') { hugArm(inner); aim(outer + 'Arm', outer + 'ForeArm', [outerSg, .35, .15]); aim(outer + 'ForeArm', outer + 'Hand', [outerSg * .25, 1, .15]); }
   else if (name === 'hugpeace') { hugArm(inner); peaceArm(outer); }
+  else if (name === 'hugthumb') { hugArm(inner); thumbArm(outer); }
+  else if (name === 'hugwave') { hugArm(inner); highArm(outer); }
+  else if (name === 'thumb') { relaxedArm(inner); thumbArm(outer); }
   else if (name === 'cheer') { aim('LeftArm', 'LeftForeArm', [.55, 1, .05]); aim('LeftForeArm', 'LeftHand', [.25, 1, .05]); aim('RightArm', 'RightForeArm', [-.55, 1, .05]); aim('RightForeArm', 'RightHand', [-.25, 1, .05]); handShape('Left', 'peace'); handShape('Right', 'peace'); }
   else if (name === 'hips') { aim('LeftArm', 'LeftForeArm', [.7, -.75, -.05]); aim('LeftForeArm', 'LeftHand', [-.55, -.55, .35]); aim('RightArm', 'RightForeArm', [-.7, -.75, -.05]); aim('RightForeArm', 'RightHand', [.55, -.55, .35]); handShape('Left', 'rest'); handShape('Right', 'rest'); }
   else if (name === 'mirror') {
@@ -613,6 +636,8 @@ function applyPose(t, side, tilt, blend) {
   let name = gestureName() || S.pose;
   if (S.mode === 'idle' && name === 'hug') name = 'wave';
   if (S.mode === 'idle' && name === 'hugpeace') name = 'peace';
+  if (S.mode === 'idle' && name === 'hugthumb') name = 'thumb';
+  if (S.mode === 'idle' && name === 'hugwave') name = 'wave';
   if (blend < 1) { applyPoseRaw('relaxed', t, outerSg, 0); QA = snap(); }
   applyPoseRaw(name, t, outerSg, tilt);
   if (blend < 1) { const e = blend * blend * (3 - 2 * blend); for (const k in bones) bones[k].quaternion.slerpQuaternions(QA[k], bones[k].quaternion.clone(), e); model.updateMatrixWorld(true); }
@@ -650,7 +675,10 @@ function runMood() { // how she feels about your run
   if (r.km > 0 && r.km < 1) return ['normal', 'วิ่งสั้นๆ'];
   return ['smile', 'วิ่งจบแล้ว'];
 }
-const curMood = () => (S.mood === 'auto' ? runMood()[0] : S.mood);
+// each emote brings its own face: the two-finger one smiles, the thumbs-up and the big wave laugh with a wink (unless another face was chosen by hand)
+const POSE_FACE = { hugthumb: 'joy', hugwave: 'joy' };
+const curMood = () => (S.mood === 'auto' ? runMood()[0] : S.mood === 'smile' && POSE_FACE[S.pose] ? POSE_FACE[S.pose] : S.mood);
+const winkNow = () => false; // (the wink is parked: a held-shut lid breaks the liner on this rig — needs a closed-eye shape in the model first)
 // what your arms are doing → the pose she copies (hands up = cheer, one hand up = wave, hands on hips = hips)
 const GEST = { cur: null, cand: null, t: 0 };
 function readGesture(lm) {
@@ -668,6 +696,7 @@ function readGesture(lm) {
   return null;
 }
 function gestureName() { // held 0.35 s before she follows, 0.6 s before she lets go
+  return null; // (off: the three emotes are the only poses now)
   if (S.follow === false || S.mode === 'idle') { GEST.cur = null; return null; }
   let g = readGesture(S.lm);
   if (g === 'wave' && PL.mode === 'selfie') g = /peace/.test(S.pose) ? null : 'peace'; // close up, a raised hand is a peace sign: she answers with hers
@@ -702,7 +731,7 @@ function initFace() {
 }
 function updateFace(t, dt) {
   if (!FACE.rig) return;
-  FACE.rig.set(curMood());
+  FACE.rig.set(curMood()); if (FACE.rig.wink) FACE.rig.wink(winkNow() ? (PL.side === 'right' ? 'R' : 'L') : null, window.__wk ?? .7);
   const canBlink = !REDUCED && (S.mode === 'live' || S.mode === 'idle');
   FACE.rig.update(dt, t, { blink: canBlink, instant: FACE.instant === true });
   FACE.instant = false;
@@ -879,7 +908,7 @@ const resetLocks = () => { PL.modeLock = PL.modeCand = PL.sideLock = PL.sideCand
 const SELFIE_IN = 1.25, FULL_OUT = 1.6, MODE_HOLD = 700;
 let enterT0 = -1e9, poseT0 = -1e9, present = false, lastSeen = 0;
 const startEnter = () => { enterT0 = performance.now(); if (S.mode === 'live') snd('hello'); };
-const hugging = () => S.pose === 'hug' || S.pose === 'hugpeace';
+const hugging = () => /^hug/.test(S.pose);
 function place(smooth) {
   const W = S.W, H = S.H, f = .6 * Math.hypot(W, H), s = S.size, now = performance.now();
   camera.fov = 2 * Math.atan(H / 2 / f) * 180 / Math.PI; camera.aspect = W / H; camera.updateProjectionMatrix();
