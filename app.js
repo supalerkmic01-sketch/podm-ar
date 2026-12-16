@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=36';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=36';
+import { createFace } from './face.js?v=37';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=37';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -1001,8 +1001,8 @@ function place(smooth) {
     const roomL = m.minX, roomR = W - m.maxX, wantSide = S.side !== 'auto' ? S.side : (roomL > roomR ? 'left' : 'right');
     if (S.side === 'auto' && (live || PL.keepLocks)) {
       if (!PL.sideLock) PL.sideLock = wantSide;
-      else if (live && wantSide !== PL.sideLock && (wantSide === 'left' ? roomL / Math.max(roomR, 1) : roomR / Math.max(roomL, 1)) > 1.6) {
-        if (PL.sideCand !== wantSide) { PL.sideCand = wantSide; PL.sideT = now; } else if (now - PL.sideT > 1200) PL.sideLock = wantSide;
+      else if (live && wantSide !== PL.sideLock && (wantSide === 'left' ? roomL / Math.max(roomR, 1) : roomR / Math.max(roomL, 1)) > (PL.modeLock === 'selfie' ? 3.2 : 1.6)) { // in a selfie she keeps her side unless there is really no room left there
+        if (PL.sideCand !== wantSide) { PL.sideCand = wantSide; PL.sideT = now; } else if (now - PL.sideT > (PL.modeLock === 'selfie' ? 2200 : 1200)) PL.sideLock = wantSide;
       } else PL.sideCand = PL.sideLock;
       side = PL.sideLock;
     } else side = wantSide;
@@ -1017,12 +1017,15 @@ function place(smooth) {
       else PL.modeCand = PL.modeLock;
       mode = PL.modeLock;
     } else mode = want;
+    if (m.head) { PL.headKeep = { x: m.head.x, y: m.head.y }; PL.headT = now; }
+    else if (mode === 'selfie' && live && PL.headKeep && now - PL.headT < 1500) m.head = PL.headKeep; // face hidden for a moment (a hand, a turn of the head): she stays where she was instead of jumping to the full-body spot
     if (mode === 'selfie' && !m.head) mode = 'side';
     if (mode === 'selfie') {
       // head next to your head, a little behind you — like squeezing into a selfie
       // if your face is centred there is little room: she steps further back (smaller) so her head stays in frame
       const wo = .13 + .16 * s, avail = side === 'right' ? .93 * W - m.head.x : m.head.x - .07 * W;
-      D = Math.min(Math.max(D0 + .1 * s + .04, D0 * 1.42, (wo + .14 * s) * f / Math.max(avail, .12 * W)), D0 + .9); // a step behind you, so her (big, chibi) head is no larger than yours
+      const Dp = PL.dist || D0; // your own (smoothed) distance: she is tied to it at one fixed ratio, so she neither jumps nor resizes when your face moves in the frame
+      D = Math.min(Math.max(Dp + .1 * s + .04, Dp * 1.42), Dp + .9); // a step behind you, so her (big, chibi) head is no larger than yours
       const hw = toW(m.head.x, m.head.y, D);
       X = hw.x + dir * wo; Y = hw.y - .03 - 1.08 * s;
     } else if (mode === 'peek') {
@@ -1059,7 +1062,7 @@ function place(smooth) {
     }
   }
   // her size on screen is held: it follows your distance only when that really changed (>14 % for half a second), never frame by frame
-  if (m && mode !== 'idle' && (S.mode === 'live' || PL.keepLocks)) {
+  if (m && mode !== 'idle' && mode !== 'selfie' && (S.mode === 'live' || PL.keepLocks)) {
     const key = mode + side;
     if (S.mode === 'live') {
       if (PL.dKey !== key || !PL.dKeep) { PL.dKeep = D; PL.dKey = key; PL.dKeepT = 0; }
