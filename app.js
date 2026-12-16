@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=18';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=18';
+import { createFace } from './face.js?v=19';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=19';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -270,26 +270,50 @@ const LOOKS = { // a: [lift blacks, roll highlights, S-curve, shared grain]  b: 
 };
 // "แต่งด้วย AI": the finished photo (without the stats card) goes to our Cloudflare Worker, an image model re-lights the character into the scene, the answer replaces the picture.
 // Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
-const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', img: null, on: false, busy: false, cap: false, sig: '' };
+const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, img: null, on: false, busy: false, cap: false, sig: '' };
 const aiSig = () => JSON.stringify([S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
 function aiUI() { const b = $('bAI'); if (!b) return; b.hidden = S.mode !== 'photo' || !!window.PODM_APP; b.disabled = AI.busy; b.classList.toggle('on', !!AI.img && AI.on); b.textContent = AI.busy ? 'กำลังแต่ง…' : AI.img ? (AI.on ? 'ดูต้นฉบับ' : '✨ ดูแบบ AI') : '✨ แต่งด้วย AI'; }
 function aiReset() { AI.img = null; AI.on = false; aiUI(); }
+// Only her: the AI picture is kept where the character is visible (plus a soft rim for her contact shadow); the person and the background stay the camera's own pixels.
+// Also a sanity check: inside her area the AI picture must still look like the same drawing (same shapes), otherwise the model redrew her — throw it away.
+function aiCompose(im, base, maskC) {
+  const mw = maskC.width, mh = maskC.height, N = mw * mh, mx = maskC.getContext('2d', { willReadFrequently: true }), md = mx.getImageData(0, 0, mw, mh);
+  let m = new Float32Array(N), t = new Float32Array(N); for (let i = 0; i < N; i++) m[i] = md.data[4 * i] / 255;
+  const core = m.slice(), R = 3;
+  for (let pass = 0; pass < 2; pass++) { // soft, slightly grown edge (box blur twice)
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const xx = x + k; if (xx >= 0 && xx < mw) { a += m[y * mw + xx]; n++; } } t[y * mw + x] = a / n; }
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const yy = y + k; if (yy >= 0 && yy < mh) { a += t[yy * mw + x]; n++; } } m[y * mw + x] = a / n; }
+  }
+  const sc = document.createElement('canvas'); sc.width = mw; sc.height = mh; const sx = sc.getContext('2d', { willReadFrequently: true });
+  const gray = (src) => { sx.drawImage(src, 0, 0, mw, mh); const d = sx.getImageData(0, 0, mw, mh).data, g = new Float32Array(N); for (let i = 0; i < N; i++) g[i] = .3 * d[4 * i] + .59 * d[4 * i + 1] + .11 * d[4 * i + 2]; return g; };
+  const ga = gray(base), gb = gray(im); let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+  for (let i = 0; i < N; i++) if (core[i] > .6) { n++; sa += ga[i]; sb += gb[i]; saa += ga[i] * ga[i]; sbb += gb[i] * gb[i]; sab += ga[i] * gb[i]; }
+  const va = saa - sa * sa / Math.max(1, n), vb = sbb - sb * sb / Math.max(1, n), sim = n > 30 && va > 0 && vb > 0 ? (sab - sa * sb / n) / Math.sqrt(va * vb) : 0;
+  for (let i = 0; i < N; i++) { const a = Math.min(1, Math.max(0, (m[i] - .05) * 4)); md.data[4 * i] = md.data[4 * i + 1] = md.data[4 * i + 2] = 255; md.data[4 * i + 3] = Math.round(a * 255); }
+  mx.putImageData(md, 0, 0);
+  const o = document.createElement('canvas'); o.width = S.W; o.height = S.H; const ox = o.getContext('2d'); ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'high';
+  ox.drawImage(im, 0, 0, S.W, S.H); ox.globalCompositeOperation = 'destination-in'; ox.drawImage(maskC, 0, 0, S.W, S.H);
+  return { canvas: o, sim, area: n / N };
+}
 async function aiRun() {
   if (AI.busy || S.mode !== 'photo') return;
   if (AI.img) { AI.on = !AI.on; aiUI(); dirty = true; return; }
-  AI.busy = true; aiUI(); setHud('กำลังส่งรูปไปแต่งด้วย AI… ราว 5–10 วินาที'); const sig = aiSig();
+  AI.busy = true; AI.err = null; aiUI(); setHud('กำลังส่งรูปไปแต่งด้วย AI… ราว 5–10 วินาที'); const sig = aiSig();
   try {
     AI.cap = true; try { draw(performance.now() / 1000); } finally { AI.cap = false; }
     const k = Math.min(1, 1184 / Math.max(S.W, S.H)), c = document.createElement('canvas'); c.width = Math.max(256, Math.round(S.W * k / 16) * 16); c.height = Math.max(256, Math.round(S.H * k / 16) * 16);
-    c.getContext('2d').drawImage(out, 0, 0, c.width, c.height); dirty = true;
+    c.getContext('2d').drawImage(out, 0, 0, c.width, c.height);
+    let maskC = null; if (COMP.ok && lastCO) { try { maskC = document.createElement('canvas'); maskC.width = 224; maskC.height = Math.round(224 * S.H / S.W); maskC.getContext('2d', { willReadFrequently: true }).drawImage(COMP.draw({ ...lastCO, dbg: 1 }), 0, 0, maskC.width, maskC.height); } catch { maskC = null; } }
+    dirty = true;
     const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .92)), fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', c.width); fd.append('height', c.height);
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
     let j; try { const r = await fetch(AI.url, { method: 'POST', body: fd, signal: ctl.signal }); j = await r.json(); } finally { clearTimeout(to); }
     if (!j || !j.image) throw new Error((j && j.error) || 'no image');
     const im = new Image(); im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
     if (S.mode !== 'photo' || aiSig() !== sig) return;
-    AI.img = im; AI.on = true; AI.sig = sig; setHud('แต่งด้วย AI แล้ว · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ');
-  } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(/quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
+    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = r.canvas; }
+    AI.img = pic; AI.on = true; AI.sig = sig; setHud('แต่งด้วย AI แล้ว · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ');
+  } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
 }
 // learned colour match: what the network needs to see — the plain composite (nothing of ours applied) and where she is visible, 256×256
