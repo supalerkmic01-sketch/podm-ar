@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=37';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=37';
+import { createFace } from './face.js?v=38';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=38';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -499,9 +499,9 @@ function measureNoise() { // the photo's grain: robust spread of (pixel − loca
 }
 
 // ---------------- download progress (MediaPipe + model) ----------------
-const SIZES = { 'podm_f.glb': 657800, 'pose_solution_packed_assets.data': 2962288, 'pose_solution_simd_wasm_bin.wasm': 6104372,
+const SIZES = { 'podm_f.glb': 657800, 'podm_b.glb': 1100000, 'pose_solution_packed_assets.data': 2962288, 'pose_solution_simd_wasm_bin.wasm': 6104372,
   'pose_solution_wasm_bin.wasm': 5994571, 'pose_landmark_full.tflite': 6440512 };
-const got = {}; let expect = ['podm_f.glb']; let loading = true;
+const got = {}; let expect = [String(window.PODM_MODEL || 'podm_f.glb').split('/').pop()]; let loading = true;
 const keyOf = (u) => Object.keys(SIZES).find((k) => String(u).includes(k));
 function bump(u, n) {
   const k = keyOf(u); if (!k) return; got[k] = n; if (!expect.includes(k)) expect.push(k);
@@ -773,6 +773,8 @@ function gestureName() { // held 0.35 s before she follows, 0.6 s before she let
 // real face rig (face.js): jaw bone opens the mouth (teeth + tongue inside), eyelid bones close the lids over painted eyes,
 // brow / mouth-corner blend shapes; plus cartoon effect sprites
 const FACE = { rig: null, fx: {}, lastT: 0 };
+// PODM B carries her own painted colours (skin, hair, clothes): the scene's light colour is applied much more gently, or a warm room turns her orange
+const TEX_MODEL = /podm_b/.test(String(window.PODM_MODEL || '')) ? .62 : 0, _wht = new THREE.Color(1, 1, 1);
 const FXOF = { angry: 'anger', tired: 'sweat', sad: 'tear' };
 function fxSprite(draw, size, pos) {
   const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d'));
@@ -1025,7 +1027,7 @@ function place(smooth) {
       // if your face is centred there is little room: she steps further back (smaller) so her head stays in frame
       const wo = .13 + .16 * s, avail = side === 'right' ? .93 * W - m.head.x : m.head.x - .07 * W;
       const Dp = PL.dist || D0; // your own (smoothed) distance: she is tied to it at one fixed ratio, so she neither jumps nor resizes when your face moves in the frame
-      D = Math.min(Math.max(Dp + .1 * s + .04, Dp * 1.42), Dp + .9); // a step behind you, so her (big, chibi) head is no larger than yours
+      D = Math.min(Math.max(Dp + .1 * s + .04, Dp * 1.42, (wo + .14 * s) * f / Math.max(avail, .12 * W)), Dp + .9); // little room beside your face → she stands a bit further back so her head stays in the picture (the size is then held, see below) // a step behind you, so her (big, chibi) head is no larger than yours
       const hw = toW(m.head.x, m.head.y, D);
       X = hw.x + dir * wo; Y = hw.y - .03 - 1.08 * s;
     } else if (mode === 'peek') {
@@ -1062,11 +1064,11 @@ function place(smooth) {
     }
   }
   // her size on screen is held: it follows your distance only when that really changed (>14 % for half a second), never frame by frame
-  if (m && mode !== 'idle' && mode !== 'selfie' && (S.mode === 'live' || PL.keepLocks)) {
+  if (m && mode !== 'idle' && (S.mode === 'live' || PL.keepLocks)) {
     const key = mode + side;
     if (S.mode === 'live') {
       if (PL.dKey !== key || !PL.dKeep) { PL.dKeep = D; PL.dKey = key; PL.dKeepT = 0; }
-      else if (Math.abs(Math.log(D / PL.dKeep)) > Math.log(1.14)) { if (!PL.dKeepT) PL.dKeepT = now; if (now - PL.dKeepT > 500) { PL.dKeep = D; PL.dKeepT = 0; } }
+      else if (Math.abs(Math.log(D / PL.dKeep)) > Math.log(mode === 'selfie' ? 1.22 : 1.14)) { if (!PL.dKeepT) PL.dKeepT = now; if (now - PL.dKeepT > (mode === 'selfie' ? 900 : 500)) { PL.dKeep = D; PL.dKeepT = 0; } }
       else PL.dKeepT = 0;
     }
     if (PL.dKeep && PL.dKey === key) { const r = PL.dKeep / D; X *= r; Y *= r; D = PL.dKeep; }
@@ -1132,9 +1134,9 @@ function estimateLight(instant = false) {
 }
 function applyLight(dt) { // eased rig → three.js lights
   LRIG.step(dt); const c = LRIG.cur;
-  key.color.copy(c.keyC); key.intensity = c.key * 1.08;
-  hemi.color.copy(c.skyC); hemi.groundColor.copy(c.groundC); hemi.intensity = c.amb * .5;            // less flat fill → her face has shape
-  rimL.color.copy(c.rimC); rimL.intensity = Math.max(c.rim, .4) * 1.25; // always a little edge light, like a film kicker
+  key.color.copy(c.keyC).lerp(_wht, TEX_MODEL); key.intensity = c.key * 1.08;
+  hemi.color.copy(c.skyC).lerp(_wht, TEX_MODEL); hemi.groundColor.copy(c.groundC).lerp(_wht, TEX_MODEL * .8); hemi.intensity = c.amb * .5;            // less flat fill → her face has shape
+  rimL.color.copy(c.rimC).lerp(_wht, TEX_MODEL); rimL.intensity = Math.max(c.rim, .4) * 1.25; // always a little edge light, like a film kicker
   renderer.toneMappingExposure = c.expo * (S.mode === 'idle' ? 1.22 : .88); scene.environmentIntensity = c.env * .75;
   shadow.material.opacity = Math.min(.62, .34 + .28 * c.hard);                                     // contact shadow: always there, even in soft light
   catcher.material.opacity = Math.min(.6, (.2 + .4 * c.hard) * Math.min(1, c.key / (c.key + c.amb * .9 + .01) * 1.9)); // cast shadow: crisp in sun, faint under flat light
@@ -1481,7 +1483,7 @@ function draw(t) {
   const blur = S.mode === 'idle' || !PL.D0 ? 0 : (Math.max(S.mode === 'photo' ? .3 : .2, Math.min(2.5, Math.max(0, (PL.D - PL.D0) / Math.max(PL.D0, .1) * 4))) + LRIG.cur.soft) * Math.max(1, Math.max(S.W, S.H) / 1400);
   const grain = S.mode === 'idle' ? 0 : S.mode === 'photo' && HARM.noise ? Math.max(.012, HARM.noise * 3.4) * (.85 + .15 * LRIG.cur.grain) : S.enh ? (.05 + .1 * (1 - Math.min(1, (S.lum ?? .5) / .6))) * .4 * LRIG.cur.grain : 0;
   const lk0 = S.mode === 'idle' ? null : LOOKS[S.look] || null, look = lk0 && S.mode === 'live' ? { a: [lk0.a[0], lk0.a[1], lk0.a[2], 0], b: lk0.b } : lk0, // live preview shows the same grade (without the still grain)
-  hK = S.noHarm ? 0 : S.mode === 'photo' ? 1 : S.mode === 'live' ? .9 : 0;
+  hK = (S.noHarm ? 0 : S.mode === 'photo' ? 1 : S.mode === 'live' ? .9 : 0) * (TEX_MODEL ? .3 : 1); // PODM B's own colours are already natural: only a light pull toward the person's tones
   let done = false;
   if (COMP.ok) {
     try {

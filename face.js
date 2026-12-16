@@ -18,6 +18,7 @@ function bindVarying(sh, bindM) {
   sh.fragmentShader = 'varying vec3 vBP;\n' + sh.fragmentShader;
 }
 export function createFace(root) {
+  { let rigged = false; root.traverse((o) => { if (o.isMesh && /Mouth_Part/.test(o.name)) rigged = true; }); if (!rigged) return null; } // a character without the face rig's parts (PODM B: its face is painted in the textures) keeps the face it has
   root.updateMatrixWorld(true);
   const rootInv = root.matrixWorld.clone().invert();
   const BIND = new Map();   // model-space matrix of every mesh, captured NOW (the app moves/scales the character before shaders compile)
