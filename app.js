@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=39';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=39';
+import { createFace } from './face.js?v=41';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=41';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -499,7 +499,7 @@ function measureNoise() { // the photo's grain: robust spread of (pixel − loca
 }
 
 // ---------------- download progress (MediaPipe + model) ----------------
-const SIZES = { 'podm_f.glb': 657800, 'podm_b.glb': 1100000, 'pose_solution_packed_assets.data': 2962288, 'pose_solution_simd_wasm_bin.wasm': 6104372,
+const SIZES = { 'podm_f.glb': 657800, 'podm_b.glb': 1100000, 'podm_b2.glb': 1206608, 'pose_solution_packed_assets.data': 2962288, 'pose_solution_simd_wasm_bin.wasm': 6104372,
   'pose_solution_wasm_bin.wasm': 5994571, 'pose_landmark_full.tflite': 6440512 };
 const got = {}; let expect = [String(window.PODM_MODEL || 'podm_f.glb').split('/').pop()]; let loading = true;
 const keyOf = (u) => Object.keys(SIZES).find((k) => String(u).includes(k));
@@ -634,6 +634,18 @@ function armFromLm(sh, el, wr) {
 }
 const sideName = (sgn) => (sgn > 0 ? 'Left' : 'Right'); // +x = character's left
 function relaxedArm(side) { const sg = side === 'Left' ? 1 : -1; aim(side + 'Arm', side + 'ForeArm', [.22 * sg, -1, .08]); aim(side + 'ForeArm', side + 'Hand', [.12 * sg, -1, .18]); twist(side + 'ForeArm', side + 'Hand', 1.2 * sg); handShape(side, 'rest'); }
+// The stand: weight on the leg next to you, the other leg pointed out in front (toe to the ground, heel up), both hands down by her sides, head tipped a little your way.
+const _qf = new THREE.Quaternion();
+function standPose(o) {
+  const O = sideName(o), I = sideName(-o), P = window.__stand || {};
+  const fq = {}; for (const s of ['Left', 'Right']) fq[s] = bones[s + 'Foot'].getWorldQuaternion(new THREE.Quaternion());
+  aim(I + 'UpLeg', I + 'Leg', P.a || [-o * .03, -1, 0]); aim(I + 'Leg', I + 'Foot', P.b || [-o * .03, -1, 0]);
+  aim(O + 'UpLeg', O + 'Leg', P.c || [o * .15, -1, .13]); aim(O + 'Leg', O + 'Foot', P.d || [o * .11, -1, .03]);
+  for (const s of ['Left', 'Right']) { const f = bones[s + 'Foot']; f.getWorldQuaternion(_qf); applyWorldDelta(f, fq[s].clone().multiply(_qf.invert())); } // soles level again
+  rotM(O + 'Foot', [0, 1, 0], o * (P.y ?? .35)); rotM(O + 'Foot', [1, 0, 0], P.t ?? .42);                                                          // the pointed foot: turned out a little, toe down
+  rotM('Spine', [0, 0, 1], -o * .02); rotM('Spine1', [0, 0, 1], o * .035); rotM('Head', [0, 0, 1], o * .06); rotM('Head', [0, 1, 0], -o * .07);
+  for (const s of ['Left', 'Right']) { const sg = s === 'Left' ? 1 : -1; aim(s + 'Arm', s + 'ForeArm', [sg * .17, -1, .04]); twist(s + 'Arm', s + 'ForeArm', (P.u ?? 1.0) * sg); aim(s + 'ForeArm', s + 'Hand', [sg * .10, -1, .2]); twist(s + 'ForeArm', s + 'Hand', (P.w ?? 1.1) * sg); handShape(s, 'rest'); } // the turn of the hand is shared by upper arm and forearm, so the elbow does not pinch
+}
 function peaceArm(side) {
   const o = side === 'Left' ? 1 : -1;
   ik(side, headW([o * .17, -.04, .1]), toWorldDir([o, -1.1, -.2]).clone());
@@ -674,7 +686,7 @@ function applyPoseRaw(name, t, outerSg, tilt) {
   const outer = sideName(outerSg), inner = sideName(-outerSg);
   // lean toward the runner
   if (name !== 'relaxed') { rotM('Spine1', [0, 0, 1], tilt * .5); rotM('Head', [0, 0, 1], tilt); moodBody(t); } // standing still: upright, no lean, no mood posture
-  if (name === 'relaxed') { relaxedArm('Left'); relaxedArm('Right'); }
+  if (name === 'relaxed') { /* exactly the pose of the character file (arms out): no bone is turned, so nothing can deform */ }
   else if (name === 'wave') { relaxedArm(inner); aim(outer + 'Arm', outer + 'ForeArm', [outerSg, .35, .15]); aim(outer + 'ForeArm', outer + 'Hand', [outerSg * .25, 1, .15]); handShape(outer, 'open'); }
   else if (name === 'peace') { relaxedArm(inner); peaceArm(outer); }
   else if (name === 'hug') { hugArm(inner); aim(outer + 'Arm', outer + 'ForeArm', [outerSg, .35, .15]); aim(outer + 'ForeArm', outer + 'Hand', [outerSg * .25, 1, .15]); }
@@ -703,7 +715,7 @@ function applyPose(t, side, tilt, blend) {
   if (blend < 1) { applyPoseRaw('relaxed', t, outerSg, 0); QA = snap(); }
   applyPoseRaw(name, t, outerSg, tilt);
   if (blend < 1) { const e = blend * blend * (3 - 2 * blend); for (const k in bones) bones[k].quaternion.slerpQuaternions(QA[k], bones[k].quaternion.clone(), e); model.updateMatrixWorld(true); }
-  if (!REDUCED) {
+  if (!REDUCED && name !== 'relaxed') {
     if (name === 'wave' || name === 'hug') { const sg = name === 'wave' ? outerSg : outerSg; rotM(sideName(sg) + 'ForeArm', [0, 0, 1], sg * Math.sin(t * 2 * Math.PI * 1.5) * .38 * blend); }
     rotM('Head', [0, 0, 1], Math.sin(t * 1.3) * .02); rotM('Spine1', [1, 0, 0], Math.sin(t * 2.2) * .012);
     // alive: breathing, a slow weight shift, and glances at you between looks at the camera
