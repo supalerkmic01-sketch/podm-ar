@@ -84,7 +84,7 @@ body[data-mode=live] .wheelName,body[data-mode=live] #bGal{display:grid}
 body[data-mode=live] .side{display:grid}
 body[data-mode=live] #bTune{display:none}
 body[data-mode=live] .dock{background:linear-gradient(transparent,rgba(8,8,9,.5) 60%)}
-.wheel{position:absolute;left:-12px;right:-12px;top:50%;translate:0 -50%;height:84px;align-items:center;gap:16px;overflow-x:auto;padding-inline:calc(50% - 29px);scroll-snap-type:x mandatory;scrollbar-width:none;z-index:1;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%)}
+.wheel{position:absolute;left:0;right:0;top:50%;translate:0 -50%;height:84px;align-items:center;gap:16px;overflow-x:auto;padding-inline:calc(50% - 29px);scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;z-index:1;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%)}
 .wheel::-webkit-scrollbar{display:none}
 .wi{flex:none;width:58px;height:58px;border-radius:50%;border:0;padding:0;scroll-snap-align:center;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:27px;line-height:1;display:grid;place-items:center;cursor:pointer;opacity:.82;scale:.86;transition:scale .18s,opacity .18s}
 .wi.on{opacity:1;scale:1;background:rgba(255,255,255,.26)}
@@ -306,13 +306,20 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
   const NAME = { hugpeace: 'กอดคอ + ชูสองนิ้ว', peace: 'ชูสองนิ้ว', hug: 'กอดคอ + โบกมือ', wave: 'โบกมือ', cheer: 'ชูแขนฉลอง', hips: 'เท้าเอว', relaxed: 'ยืนชิล', mirror: 'ทำท่าตามฉัน' };
   const wheel = $('wheel'), wname = $('wheelName'), poses = [...document.querySelectorAll('input[name=pose]')];
   for (const r of poses) { const b = document.createElement('button'); b.className = 'wi'; b.type = 'button'; b.dataset.v = r.value; b.setAttribute('role', 'option'); b.title = NAME[r.value] || r.value; b.setAttribute('aria-label', b.title); b.textContent = EMO[r.value] || '•';
-    b.addEventListener('click', () => { pick(b.dataset.v); b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); wheel.appendChild(b); }
+    b.addEventListener('click', () => { pick(b.dataset.v); goal = b; clearTimeout(gt); gt = setTimeout(() => { if (goal === b) { goal = null; hold = b; holdT = performance.now() + 400; wheel.scrollTo({ left: centre(b) }); mark(b.dataset.v); } }, 1400); wheel.scrollTo({ left: centre(b), behavior: 'smooth' }); }); wheel.appendChild(b); }
   const mark = (v) => { for (const b of wheel.children) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) wname.textContent = b.title; } };
   const pick = (v) => { const r = poses.find((x) => x.value === v); mark(v); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} } };
+  const centre = (b) => b.offsetLeft + b.offsetWidth / 2 - wheel.clientWidth / 2;
+  const lock = (b) => { const x = centre(b); if (Math.abs(wheel.scrollLeft - x) > 1) wheel.scrollTo({ left: x, behavior: 'smooth' }); }; // whatever the browser's own snapping did, finish exactly under the ring
   const nearest = () => { const c = wheel.scrollLeft + wheel.clientWidth / 2; let best = null, bd = 1e9; for (const b of wheel.children) { const d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - c); if (d < bd) { bd = d; best = b; } } return best; };
-  let wt = 0; wheel.addEventListener('scroll', () => { const b = nearest(); if (b) mark(b.dataset.v); clearTimeout(wt); wt = setTimeout(() => { const n = nearest(); if (n) pick(n.dataset.v); }, 90); }, { passive: true });
-  $('bShot').addEventListener('pointerdown', () => { clearTimeout(wt); const n = nearest(); if (n && B.dataset.mode === 'live') pick(n.dataset.v); }, true); // the photo always gets the pose that is under the ring right now
-  const syncWheel = () => { const r = poses.find((x) => x.checked) || poses[0], b = [...wheel.children].find((x) => x.dataset.v === r.value); if (!b) return; mark(r.value); wheel.scrollLeft = b.offsetLeft + b.offsetWidth / 2 - wheel.clientWidth / 2; };
+  let wt = 0, goal = null, gt = 0, hold = null, holdT = 0; // goal: an item you tapped — the wheel is travelling to it, so the items it passes on the way are not choices
+  wheel.addEventListener('scroll', () => { if (goal) { if (Math.abs(wheel.scrollLeft - centre(goal)) < 2) { clearTimeout(gt); mark(goal.dataset.v); hold = goal; holdT = performance.now() + 400; goal = null; } return; }
+    if (hold && performance.now() < holdT) { const x = centre(hold); if (Math.abs(wheel.scrollLeft - x) > 1) wheel.scrollTo({ left: x }); return; } hold = null; /* just arrived: stay put, whatever the browser's snapping tries next */
+    const b = nearest(); if (b) mark(b.dataset.v); clearTimeout(wt); wt = setTimeout(() => { const n = nearest(); if (!n) return; pick(n.dataset.v); lock(n); }, 90); }, { passive: true });
+  wheel.addEventListener('pointerdown', () => { goal = null; hold = null; clearTimeout(gt); }, { passive: true }); // a finger on the wheel takes over
+  $('bShot').addEventListener('pointerdown', () => { clearTimeout(wt); const n = goal || nearest(); if (n && B.dataset.mode === 'live') pick(n.dataset.v); }, true); // the photo always gets the pose that is under the ring right now
+  const syncWheel = () => { const r = poses.find((x) => x.checked) || poses[0], b = [...wheel.children].find((x) => x.dataset.v === r.value); if (!b) return; mark(r.value); wheel.scrollLeft = centre(b); };
+  addEventListener('resize', () => { if (B.dataset.mode === 'live') syncWheel(); });
   for (const r of poses) r.addEventListener('change', () => { if (r.checked && B.dataset.mode !== 'live') mark(r.value); });
   $('bGal').addEventListener('click', () => $('bPick').click());
   $('sMood').addEventListener('click', () => { const open = B.classList.contains('tray-open'); if (open) tray(false); else { setTab('mood'); tray(true); } });
@@ -329,6 +336,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=14"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>
