@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=16';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=16';
+import { createFace } from './face.js?v=17';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=17';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -19,11 +19,11 @@ const CAN_LIVE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedi
 const S = {
   mode: 'idle', W: 900, H: 1200, mirror: false, lm: null, hasMask: false, m: null,
   pose: 'hugpeace', place: 'auto', side: 'auto', size: 1, skel: false, card: true,
-  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'smile', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true,
+  drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'smile', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true, ai: false,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
 S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'smile'; S.pose = 'hugpeace'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
-const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor })); } catch {} };
+const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor , ai})); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
 const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d');
@@ -136,6 +136,7 @@ precision mediump float;
 #endif
 varying vec2 uv;uniform sampler2D tF,tP,tC,tM,tB;uniform vec2 px,mpx;uniform float aC,bC,gr,seed,mir,lo,hi,sig,occ;
 uniform vec3 hM,hS,cM,cS,gS,hzC;uniform float hK,wK,lk,eG,mW,cSat,hz,shK;uniform vec2 shD;uniform vec4 lA,lB;
+uniform mat3 mT;uniform vec3 mS;uniform float mK,dbg;
 float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453);}
 vec3 toY(vec3 c){return vec3(dot(c,vec3(.299,.587,.114)),dot(c,vec3(-.1687,-.3313,.5)),dot(c,vec3(.5,-.4187,-.0813)));}
 vec3 toR(vec3 y){return vec3(y.x+1.402*y.z,y.x-.344136*y.y-.714136*y.z,y.x+1.772*y.y);}
@@ -166,6 +167,9 @@ void main(){
   u=mix(vec3(L2),u,cSat);                         // scene saturation (night → muted, neon/sunset → richer)
   u=mix(u,hzC,hz*(.3+.7*(1.-L2))*dk);                 // back-light glow veils the shadows
   c.rgb=clamp(u,0.,1.)*c.a;}
+ if(c.a>.002&&mK>0.){ // learned colour match (MKL-Harmonizer): one 3×3 colour matrix + shift the network chose for this photo; true blacks (her cast shadow) are left alone
+  vec3 u=c.rgb/c.a;float dk=smoothstep(.0,.07,max(u.r,max(u.g,u.b)));
+  c.rgb=mix(u,clamp(mT*u+mS,0.,1.),mK*dk)*c.a;}
  // 3) the camera's own noise on her too
  c.rgb+=vec3(rnd(uv*1024.)-.5,rnd(uv*1024.+7.)-.5,rnd(uv*1024.+13.)-.5)*vec3(1.,.85,1.)*gr*c.a;
  if(occ>.5&&shK>0.&&c.a>.01){
@@ -177,7 +181,7 @@ void main(){
   cst=smoothstep(.15,.75,cst/6.);ao=smoothstep(.02,.6,ao/6.);
   c.rgb*=1.-shK*max(cst,ao*.8);}
  c*=aC;
- vec3 col=c.rgb+bg*(1.-c.a);
+ vec3 col=c.rgb+bg*(1.-c.a);float pa=0.;
  if(occ>.5){
   vec2 mu=vec2(mir>.5?1.-uv.x:uv.x,uv.y);
   vec3 g=texture2D(tP,uv).rgb;float s=0.,w=0.;
@@ -186,8 +190,9 @@ void main(){
    float m=texture2D(tM,mu+oo).a;
    vec3 gc=texture2D(tP,uv+vec2(mir>.5?-oo.x:oo.x,oo.y)).rgb;
    float wc=exp(-dot(g-gc,g-gc)*sig);s+=m*wc;w+=wc;}
-  float a=smoothstep(lo,hi,s/max(w,1e-4));
+  float a=smoothstep(lo,hi,s/max(w,1e-4));pa=a;
   col=mix(col,g,a);}
+ if(dbg>.5){gl_FragColor=vec4(vec3(c.a*(1.-pa)),1.);return;} // for the network: where she is actually visible
  if(lk>0.){ // 4) one look over the whole photo, so you and her are graded together
   vec3 x=clamp(col,0.,1.);
   x=mix(x,x*x*(3.-2.*x),lA.z);
@@ -209,7 +214,7 @@ void main(){
   const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
   const T = { F: mk(), P: mk(), C: mk(), M: mk(), B: mk() };
-  const U = {}; for (const n of ['tF', 'tP', 'tC', 'tM', 'tB', 'px', 'mpx', 'aC', 'bC', 'gr', 'seed', 'mir', 'lo', 'hi', 'sig', 'occ', 'hM', 'hS', 'cM', 'cS', 'gS', 'hK', 'wK', 'lk', 'eG', 'mW', 'lA', 'lB', 'cSat', 'hz', 'hzC', 'shK', 'shD']) U[n] = gl.getUniformLocation(pr, n);
+  const U = {}; for (const n of ['tF', 'tP', 'tC', 'tM', 'tB', 'px', 'mpx', 'aC', 'bC', 'gr', 'seed', 'mir', 'lo', 'hi', 'sig', 'occ', 'hM', 'hS', 'cM', 'cS', 'gS', 'hK', 'wK', 'lk', 'eG', 'mW', 'lA', 'lB', 'cSat', 'hz', 'hzC', 'shK', 'shD', 'mT', 'mS', 'mK', 'dbg']) U[n] = gl.getUniformLocation(pr, n);
   gl.uniform1i(U.tF, 0); gl.uniform1i(U.tP, 1); gl.uniform1i(U.tC, 2); gl.uniform1i(U.tM, 3); gl.uniform1i(U.tB, 4);
   const up = (unit, tex, src, premul) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); };
   return {
@@ -232,6 +237,7 @@ void main(){
       else { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.F); gl.uniform1f(U.hK, 0); gl.uniform1f(U.wK, 0); }
       gl.uniform1f(U.shK, o.shK || 0); gl.uniform2f(U.shD, o.shD ? o.shD[0] : 0, o.shD ? o.shD[1] : 0);
       gl.uniform1f(U.cSat, o.sat ?? 1); gl.uniform1f(U.hz, o.haze || 0); const hc = o.hazeC; gl.uniform3f(U.hzC, hc ? hc.r : 1, hc ? hc.g : 1, hc ? hc.b : 1);
+      const mk = o.mkl; gl.uniform1f(U.mK, mk ? mk.k : 0); if (mk) { gl.uniformMatrix3fv(U.mT, false, mk.T); gl.uniform3fv(U.mS, mk.S); } gl.uniform1f(U.dbg, o.dbg ? 1 : 0);
       const lk = o.look; gl.uniform1f(U.lk, lk ? 1 : 0); if (lk) { gl.uniform4fv(U.lA, lk.a); gl.uniform4fv(U.lB, lk.b); }
       gl.drawArrays(gl.TRIANGLES, 0, 6); return c;
     },
@@ -262,7 +268,46 @@ const LOOKS = { // a: [lift blacks, roll highlights, S-curve, shared grain]  b: 
   mono: { a: [.04, .03, .38, .06], b: [0, 0, 0, .34] },
   none: null,
 };
-const HARM = { ok: false, hM: [0, 0, 0], hS: [0, 0, 0], cM: [0, 0, 0], cS: [0, 0, 0], eG: 1, gS: [1, 1, 1], skin: false, noise: 0, blurC: document.createElement('canvas'), blurDirty: true, t: 0 };
+// learned colour match: what the network needs to see — the plain composite (nothing of ours applied) and where she is visible, 256×256
+let lastCO = null; const mkC = document.createElement('canvas'); mkC.width = mkC.height = 256; const mkx = mkC.getContext('2d', { willReadFrequently: true });
+function mklInput() {
+  if (!COMP.ok || !lastCO) return null;
+  const raw = { ...lastCO, hK: 0, wK: 0, look: null, grain: 0, haze: 0, sat: 1, shK: 0, mkl: null, alpha: 1, dbg: 0 };
+  mkx.drawImage(COMP.draw(raw), 0, 0, 256, 256); const a = mkx.getImageData(0, 0, 256, 256).data;
+  mkx.drawImage(COMP.draw({ ...raw, dbg: 1 }), 0, 0, 256, 256); const m = mkx.getImageData(0, 0, 256, 256).data;
+  const N = 65536, x = new Float32Array(4 * N); let vis = 0;
+  for (let i = 0; i < N; i++) { x[i] = a[4 * i] / 255; x[N + i] = a[4 * i + 1] / 255; x[2 * N + i] = a[4 * i + 2] / 255; const v = m[4 * i] > 127 ? 1 : 0; x[3 * N + i] = v; vis += v; }
+  return { x, vis: vis / N };
+}
+// the network: loaded once (first time ≈ 20 MB, then from the browser's cache), asked once per finished photo, answer eased in
+const MKL = { mod: null, dead: false, busy: false, sig: null, n: 0, ms: 0, told: false };
+const mklOff = () => MKL.dead || !S.ai || window.PODM_APP || !window.DecompressionStream || (navigator.connection && navigator.connection.saveData);
+function mklLoad() { if (mklOff()) return null; return MKL.mod ||= import('./lrt/mkl.js').then(async (m) => { await m.load(); return m; }).catch((e) => { MKL.dead = true; MKL.err = String(e).slice(0, 120); return null; }); }
+async function mklKick() {
+  if (MKL.busy || mklOff() || S.mode !== 'photo' || !rig.visible || PL.alpha < .99) return;
+  const inp = mklInput(); if (!inp || inp.vis < .004) return;
+  const N0 = 65536, sig = [inp.vis * 3, 0, 0, 0, 0, 0, 0]; let nc = 0, nb = 0; // what she and the scene look like, coarsely: same photo, same placement → nothing new to ask
+  for (let i = 0; i < N0; i += 7) { const on = inp.x[3 * N0 + i] > .5, o = on ? 1 : 4; on ? nc++ : nb++; sig[o] += inp.x[i]; sig[o + 1] += inp.x[N0 + i]; sig[o + 2] += inp.x[2 * N0 + i]; }
+  for (let k = 1; k < 7; k++) sig[k] /= Math.max(1, k < 4 ? nc : nb);
+  if (MKL.sig && sig.every((v, k) => Math.abs(v - MKL.sig[k]) < .015)) return;
+  MKL.busy = true;
+  try {
+    if (!MKL.mod && !MKL.told) { MKL.told = true; setHud('กำลังโหลดตัวเกลี่ยสี AI (ครั้งแรกครั้งเดียว)…'); }
+    const m = await mklLoad(); if (!m) return;
+    // ask four times — as is, mirrored, upside down, both (the network was trained on all of these) — and average: one answer alone wobbles with tiny changes in the picture
+    const N = 65536, t0 = performance.now(), r = { T: new Array(9).fill(0), S: [0, 0, 0] };
+    for (let v = 0; v < 4; v++) {
+      const x = new Float32Array(4 * N), fx = v & 1, fy = v & 2;
+      for (let y = 0; y < 256; y++) for (let c = 0, row = (fy ? 255 - y : y) * 256; c < 256; c++) { const i = y * 256 + c, j = row + (fx ? 255 - c : c); x[i] = inp.x[j] * 255; x[N + i] = inp.x[N + j] * 255; x[2 * N + i] = inp.x[2 * N + j] * 255; x[3 * N + i] = inp.x[3 * N + j] * 255; }
+      const o = await m.predict(x); for (let k = 0; k < 9; k++) r.T[k] += o.T[k] / 4; for (let k = 0; k < 3; k++) r.S[k] += o.S[k] / 4;
+    }
+    MKL.ms = Math.round(performance.now() - t0); MKL.n++; MKL.raw = r;
+    // keep the answer sane: a colour matrix near identity, no wild casts (she must stay herself)
+    const T = r.T.map((v, i) => { const d = i % 4 === 0; return Math.min(d ? 1.6 : .3, Math.max(d ? .55 : -.3, v)); }), Sh = r.S.map((v) => Math.min(.14, Math.max(-.14, v)));
+    if (S.mode === 'photo') { HARM.mkl = { T, S: Sh, k: HARM.mkl ? HARM.mkl.k : 0 }; MKL.sig = sig; dirty = true; }
+  } catch (e) { MKL.dead = true; MKL.err = String(e).slice(0, 120); } finally { MKL.busy = false; }
+}
+const HARM = { mkl: null, statK: .4, ok: false, hM: [0, 0, 0], hS: [0, 0, 0], cM: [0, 0, 0], cS: [0, 0, 0], eG: 1, gS: [1, 1, 1], skin: false, noise: 0, blurC: document.createElement('canvas'), blurDirty: true, t: 0 };
 const hmC = document.createElement('canvas'), hmx = hmC.getContext('2d', { willReadFrequently: true });
 const hfC = document.createElement('canvas'), hfx = hfC.getContext('2d', { willReadFrequently: true });
 function ycc(r, g, b) { return [.299 * r + .587 * g + .114 * b, -.1687 * r - .3313 * g + .5 * b, .5 * r - .4187 * g - .0813 * b]; }
@@ -1242,7 +1287,10 @@ function draw(t) {
   if (COMP.ok) {
     try {
       const gsrc = S.mode === 'live' && liveC ? liveC : frame;
-      octx.drawImage(COMP.draw({ frame: gsrc, person: personSrc === frame ? gsrc : personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .12, look, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze * .4, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() }), 0, 0);
+      lastCO = { frame: gsrc, person: personSrc === frame ? gsrc : personSrc, char: renderer.domElement, mask: maskC, occ, mir: S.maskMir, alpha: rig.visible ? PL.alpha : 0, blur, grain, seed: S.mode === 'live' ? (t * 37) % 100 : 0, harm: HARM, hK, wK: hK * .12, look, sat: S.mode === 'idle' ? 1 : LRIG.cur.sat, haze: S.mode === 'idle' ? 0 : LRIG.cur.haze * .4, hazeC: LRIG.cur.skyC, shK: S.noShadow || S.mode === 'idle' ? 0 : .3 + .3 * LRIG.cur.hard, shD: shadowDir() };
+      lastCO.mkl = S.mode === 'photo' && S.ai && HARM.mkl ? HARM.mkl : null;
+      if (lastCO.mkl) { const mk = lastCO.mkl; if (mk.k < 1) { mk.k = Math.min(1, mk.k + .07); animUntil = Math.max(animUntil, performance.now() + 400); } lastCO.hK *= 1 - (1 - HARM.statK) * mk.k; } // the learned match takes over most of the colour work from the measured one
+      octx.drawImage(COMP.draw(lastCO), 0, 0);
       done = true;
     } catch { done = false; }
   }
@@ -1271,6 +1319,8 @@ function loop(now) {
   const busyAnim = performance.now() - enterT0 < 1100 || performance.now() - poseT0 < 450;
   const live = S.mode === 'live', idle = S.mode === 'idle';
   const animate = live || idle || pop < 1 || busyAnim || now < animUntil;
+  if (S.mode === 'live' && liveN > 40 && !MKL.mod) mklLoad(); // fetch the colour network while they frame the shot, so the first photo doesn't wait for it
+  if (S.mode !== 'photo') { if (HARM.mkl) { HARM.mkl = null; MKL.sig = null; } } else if (!animate && !dirty) mklKick();
   if (!animate && !dirty) return;
   const cap = live ? (PERF.saver ? 24 : 30) : idle && pop >= 1 ? 24 : 30;
   if (!dirty && now - lastDraw < 1000 / cap - 3) return;
@@ -1340,6 +1390,7 @@ setTimeout(moodNote, 0);
 if ($('tFloor')) { $('tFloor').checked = S.floor !== false; $('tFloor').addEventListener('change', (e) => { S.floor = e.target.checked; saveSettings(); if (!S.floor && FLR.pin) setPin(null); dirty = true; }); }
 if ($('tSound')) { $('tSound').checked = S.sound !== false; $('tSound').addEventListener('change', (e) => { S.sound = e.target.checked; saveSettings(); if (S.sound) snd('hello'); }); }
 $('tSkel').addEventListener('change', (e) => { S.skel = e.target.checked; saveSettings(); dirty = true; });
+$('tAI').checked = S.ai; $('tAI').addEventListener('change', (e) => { S.ai = e.target.checked; saveSettings(); dirty = true; });
 $('tCard').addEventListener('change', (e) => { S.card = e.target.checked; saveSettings(); dirty = true; });
 if ($('tEnh')) { $('tEnh').checked = S.enh; $('tEnh').addEventListener('change', (e) => { S.enh = e.target.checked; saveSettings(); EP.ready = false; if (S.mode === 'photo') { enhanceStill(); estimateLight(); } dirty = true; }); }
 $('km').value = S.km; $('time').value = S.time;
@@ -1382,4 +1433,4 @@ modelReady.then(() => {
   startPop(); requestAnimationFrame(loop);
   ensurePose(false).then(() => { if (loading && S.mode === 'idle') { loading = false; setHud('พร้อมถ่าย · ตัวจับร่างกายโหลดเสร็จแล้ว'); } loading = false; }).catch(() => setHud('โหลดตัวจับร่างกายไม่สำเร็จ ลองรีเฟรช'));
 }).catch(() => setHud('โหลดโมเดลน้องไม่สำเร็จ ลองรีเฟรช'));
-window.__podm = { PERF, SCAN, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
+window.__podm = { mklInput, MKL, PERF, SCAN, HCAL, hPush, FLR, setOrient, pxToFloor, setPin, floorOn, readGesture, runMood, GEST, GL, LRIG, HARM, S, PL, usePhoto, place, STATS, EP, ENH, COMP, FACE, getModel: () => model, renderer, scene, camera }; // for testing
