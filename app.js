@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=41';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=41';
+import { createFace } from './face.js?v=42';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=42';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -499,7 +499,7 @@ function measureNoise() { // the photo's grain: robust spread of (pixel − loca
 }
 
 // ---------------- download progress (MediaPipe + model) ----------------
-const SIZES = { 'podm_f.glb': 657800, 'podm_b.glb': 1100000, 'podm_b2.glb': 1206608, 'pose_solution_packed_assets.data': 2962288, 'pose_solution_simd_wasm_bin.wasm': 6104372,
+const SIZES = { 'podm_f.glb': 657800, 'podm_b.glb': 1100000, 'podm_b2.glb': 1206608, 'podm_b3.glb': 1206000, 'pose_solution_packed_assets.data': 2962288, 'pose_solution_simd_wasm_bin.wasm': 6104372,
   'pose_solution_wasm_bin.wasm': 5994571, 'pose_landmark_full.tflite': 6440512 };
 const got = {}; let expect = [String(window.PODM_MODEL || 'podm_f.glb').split('/').pop()]; let loading = true;
 const keyOf = (u) => Object.keys(SIZES).find((k) => String(u).includes(k));
@@ -557,6 +557,7 @@ const modelReady = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(
     if (o.isBone) { bones[o.name] = o; rest[o.name] = o.quaternion.clone(); }
   });
   rig.add(model); initRig(); initFace();
+  if (TEX_MODEL) model.traverse((o) => { if (o.isMesh && /PODM_Body/.test(o.material.name || '') && o.material.map) { const m = o.material; m.emissive.set(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = .16; m.roughness = .62; } }); // skin that glows a little from inside (soft, never muddy in the shade)
   model.traverse((o) => { if (!o.isMesh) return; const n = o.material.name || ''; o.receiveShadow = true; o.castShadow = !/Eye_|Liner|Eyelashes|Mouth/.test(n); });
 });
 
@@ -786,7 +787,7 @@ function gestureName() { // held 0.35 s before she follows, 0.6 s before she let
 // brow / mouth-corner blend shapes; plus cartoon effect sprites
 const FACE = { rig: null, fx: {}, lastT: 0 };
 // PODM B carries her own painted colours (skin, hair, clothes): the scene's light colour is applied much more gently, or a warm room turns her orange
-const TEX_MODEL = /podm_b/.test(String(window.PODM_MODEL || '')) ? .62 : 0, _wht = new THREE.Color(1, 1, 1);
+const TEX_MODEL = /podm_b/.test(String(window.PODM_MODEL || '')) ? .62 : 0, _wht = new THREE.Color(1, 1, 1), _bnc = new THREE.Color(1, .93, .88); // light from below is kept a warm neutral: a coloured floor must not paint the underside of her nose and chin
 const FXOF = { angry: 'anger', tired: 'sweat', sad: 'tear' };
 function fxSprite(draw, size, pos) {
   const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d'));
@@ -1147,7 +1148,7 @@ function estimateLight(instant = false) {
 function applyLight(dt) { // eased rig → three.js lights
   LRIG.step(dt); const c = LRIG.cur;
   key.color.copy(c.keyC).lerp(_wht, TEX_MODEL); key.intensity = c.key * 1.08;
-  hemi.color.copy(c.skyC).lerp(_wht, TEX_MODEL); hemi.groundColor.copy(c.groundC).lerp(_wht, TEX_MODEL * .8); hemi.intensity = c.amb * .5;            // less flat fill → her face has shape
+  hemi.color.copy(c.skyC).lerp(_wht, TEX_MODEL); hemi.groundColor.copy(c.groundC).lerp(_bnc, TEX_MODEL ? .9 : 0); hemi.intensity = c.amb * .5;            // less flat fill → her face has shape
   rimL.color.copy(c.rimC).lerp(_wht, TEX_MODEL); rimL.intensity = Math.max(c.rim, .4) * 1.25; // always a little edge light, like a film kicker
   renderer.toneMappingExposure = c.expo * (S.mode === 'idle' ? 1.22 : .88); scene.environmentIntensity = c.env * .75;
   shadow.material.opacity = Math.min(.62, .34 + .28 * c.hard);                                     // contact shadow: always there, even in soft light
