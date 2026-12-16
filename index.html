@@ -82,6 +82,7 @@ body[data-mode=photo] #bShot,body[data-mode=live] #bSave{display:none}
 /* story-camera layout (live): a wheel of poses slides under a fixed shutter ring; gallery left, flip right, tools down the side */
 .bar{position:relative}
 .wheel,.wheelName,#bGal,.side{display:none}
+.wheel,.wheelName,.tabs button[data-tab=pose],.panel[data-p=pose]{display:none!important} /* no poses to choose for now: she simply stands */
 body[data-mode=live] .wheel{display:flex}
 body[data-mode=live] .wheelName,body[data-mode=live] #bGal{display:grid}
 body[data-mode=live] .side{display:grid}
@@ -172,17 +173,15 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <div class="dock">
   <div class="tray glass" id="tray">
     <div class="tabs" role="tablist">
-      <button role="tab" data-tab="pose" aria-selected="true">ท่า</button>
-      <button role="tab" data-tab="mood" aria-selected="false">สีหน้า</button>
+      <button role="tab" data-tab="pose" aria-selected="false" hidden>ท่า</button>
+      <button role="tab" data-tab="mood" aria-selected="true">สีหน้า</button>
       <button role="tab" data-tab="look" aria-selected="false">ฟิลเตอร์</button>
       <button role="tab" data-tab="more" aria-selected="false" aria-label="ตั้งค่าเพิ่มเติม" style="margin-left:auto"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
     </div>
-    <div class="panel on" data-p="pose"><div class="chips" id="cPose">
-      <label><input type="radio" name="pose" value="hugpeace" checked><span>กอดคอ ✌</span></label>
-      <label><input type="radio" name="pose" value="hugthumb"><span>กอดคอ 👍</span></label>
-      <label><input type="radio" name="pose" value="hugwave"><span>กอดคอ 🙌</span></label>
+    <div class="panel" data-p="pose" hidden><div class="chips" id="cPose">
+      <label><input type="radio" name="pose" value="relaxed" checked><span>ยืน</span></label>
     </div></div>
-    <div class="panel" data-p="mood"><div class="chips" id="cMood">
+    <div class="panel on" data-p="mood"><div class="chips" id="cMood">
       <label><input type="radio" name="mood" value="auto" checked><span>ตามผลวิ่ง</span></label>
       <label><input type="radio" name="mood" value="smile"><span>ยิ้ม</span></label>
       <label><input type="radio" name="mood" value="joy"><span>ร่าเริง</span></label>
@@ -340,6 +339,6 @@ input[type=range]{width:100%;accent-color:var(--gold);height:44px}
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=38"></script>
+<script type="module" src="app.js?v=39"></script>
 </body>
 </html>

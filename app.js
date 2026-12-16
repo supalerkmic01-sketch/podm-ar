@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=38';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=38';
+import { createFace } from './face.js?v=39';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=39';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -18,11 +18,11 @@ const CAN_LIVE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedi
 // ---------------- state ----------------
 const S = {
   mode: 'idle', W: 900, H: 1200, mirror: false, lm: null, hasMask: false, m: null,
-  pose: 'hugpeace', place: 'auto', side: 'auto', size: 1, skel: false, card: true,
+  pose: 'relaxed', place: 'auto', side: 'auto', size: 1, skel: false, card: true,
   drag: { x: 0, y: 0 }, facing: 'user', km: '5.02', time: '28:41', enh: true, mood: 'smile', look: 'auto', light: 'auto', sound: true, follow: true, pb: false, floor: true, ai: false, where: 'สวนเบญจกิติ · Lake Loop · Solo Run', hr: '142', badge: 'ถ่าน +1 · Grit +105', autoAI: true,
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('podm-ar-v2') || '{}')); } catch {}
-S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'smile'; S.pose = 'hugpeace'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
+S.mode = 'idle'; S.drag = { x: 0, y: 0 }; S.look = 'auto'; S.mood = 'smile'; S.pose = 'relaxed'; S.light = 'auto'; S.place = 'auto'; S.side = 'auto'; // choices for one photo (filter, face, pose…) start fresh every visit; real settings (sound, card, size…) stay
 const saveSettings = () => { try { const { pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge, autoAI } = S; localStorage.setItem('podm-ar-v2', JSON.stringify({ pose, place, side, size, skel, card, km, time, enh, mood, look, light, sound, follow, pb, floor, ai, where, hr, badge, autoAI })); } catch {} };
 
 const frame = document.createElement('canvas'), fctx = frame.getContext('2d');
@@ -673,7 +673,7 @@ function applyPoseRaw(name, t, outerSg, tilt) {
   model.updateMatrixWorld(true);
   const outer = sideName(outerSg), inner = sideName(-outerSg);
   // lean toward the runner
-  rotM('Spine1', [0, 0, 1], tilt * .5); rotM('Head', [0, 0, 1], tilt); moodBody(t);
+  if (name !== 'relaxed') { rotM('Spine1', [0, 0, 1], tilt * .5); rotM('Head', [0, 0, 1], tilt); moodBody(t); } // standing still: upright, no lean, no mood posture
   if (name === 'relaxed') { relaxedArm('Left'); relaxedArm('Right'); }
   else if (name === 'wave') { relaxedArm(inner); aim(outer + 'Arm', outer + 'ForeArm', [outerSg, .35, .15]); aim(outer + 'ForeArm', outer + 'Hand', [outerSg * .25, 1, .15]); handShape(outer, 'open'); }
   else if (name === 'peace') { relaxedArm(inner); peaceArm(outer); }
