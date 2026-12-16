@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=26';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=26';
+import { createFace } from './face.js?v=27';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=27';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -1427,6 +1427,11 @@ function draw(t) {
     }
   }
   if (AI.cap) return;                                       // a clean picture (for baking / the AI): no ring, no floor grid, no card
+  if (S.mode === 'photo' && !FLAT.c) { // is the picture still changing? (she eases into place, the light settles, the body mask fades in…) — it is baked only once it has stood still
+    if (!FLAT.hc) { FLAT.hc = document.createElement('canvas'); FLAT.hc.width = 24; FLAT.hc.height = 32; FLAT.hx = FLAT.hc.getContext('2d', { willReadFrequently: true }); }
+    FLAT.hx.drawImage(out, 0, 0, 24, 32); const d = FLAT.hx.getImageData(0, 0, 24, 32).data; let h = 0; for (let i = 0; i < d.length; i += 4) h = (h * 31 + (d[i] >> 3) + (d[i + 1] >> 3) * 3 + (d[i + 2] >> 3) * 7) | 0;
+    if (h !== FLAT.hash) { FLAT.hash = h; FLAT.hashT = performance.now(); }
+  }
   if (FLAT.hold) { octx.drawImage(FLAT.hold, 0, 0, S.W, S.H); if (S.mode === 'photo' && S.card) drawCard(); return; } // shutter pressed: the last picture stands still (grid gone) while the photo is finished behind it
   if (ring && S.mode === 'live' && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
   if (S.mode === 'live' && floorOn()) drawFloor(); else FLR.hit = false;
@@ -1448,8 +1453,8 @@ function loop(now) {
   if (S.mode !== 'photo') { FLAT.c = null; FLAT.sig = ''; }
   else { const sg = aiSig();
     if (shooting) FLAT.t0 = now; // still being finished (sharpest frame, body re-read): the clock for "settled" starts after that
-    if (sg !== FLAT.sig) { FLAT.first = FLAT.shot !== AI.shot; FLAT.shot = AI.shot; FLAT.sig = sg; FLAT.c = null; FLAT.t0 = now; }
-    else if (!FLAT.c && !S.ai && !S.skel && !AI.busy && now - FLAT.t0 > (FLAT.first && stillKind === 'stream' ? 900 : 1200) && now > animUntil && !shooting && (S.lm || stillKind === 'stream' || now - FLAT.t0 > 8000)) flatten(now); }
+    if (sg !== FLAT.sig) { FLAT.first = FLAT.shot !== AI.shot; FLAT.shot = AI.shot; FLAT.sig = sg; FLAT.c = null; FLAT.t0 = now; FLAT.hashT = performance.now(); }
+    else if (!FLAT.c && !S.ai && !S.skel && !AI.busy && !shooting && now - FLAT.t0 > 500 && performance.now() - (FLAT.hashT || 0) > 900 && (stillKind === 'stream' || (S.lm && rig.visible && PL.alpha > .98) || now - FLAT.t0 > 8000)) flatten(now); }
   if (FLAT.hold && (performance.now() - FLAT.holdT > 7000 || (S.mode !== 'photo' && !shooting))) { FLAT.hold = null; dirty = true; }
   if (S.autoAI && S.mode === 'photo' && FLAT.c && !AI.img && !AI.busy && AI.autoShot !== AI.shot && !window.PODM_APP) { AI.autoShot = AI.shot; aiRun(); } // straight after the shot (once per photo): the AI version is made without pressing anything
   if (AI.img && (S.mode !== 'photo' || aiSig() !== AI.sig)) { aiReset(); if (S.mode === 'photo') setHud('รูปเปลี่ยนแล้ว · กด “แต่งด้วย AI” ใหม่ได้'); }
