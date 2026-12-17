@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=45';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=45';
+import { createFace } from './face.js?v=46';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=46';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -281,6 +281,28 @@ function flatten(now) {
 // Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
 const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), full: !/[?&]ai=(light|char)/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
 const aiSig = () => JSON.stringify([S.engine, S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
+const aiSig2 = () => JSON.stringify([S.W, S.H, stillKind, AI.shot]); // what the AI version belongs to: this photo. It stays through filter changes, and the character is held where she was generated.
+// Once a photo has its AI version, she is part of that picture: placement, size, pose, face and light are held as they were (a new filter is laid over the AI picture instead).
+const AIK = ['pose', 'mood', 'side', 'place', 'size', 'light'];
+function aiHold() { const k = AI.keep; if (!k || !AI.img || S.mode !== 'photo') return; let ch = false;
+  for (const n of AIK) if (S[n] !== k[n]) { S[n] = k[n]; ch = true; for (const el of document.querySelectorAll(`input[type=radio][name=${n}]`)) el.checked = el.value === k[n]; }
+  if (S.drag.x !== k.dx || S.drag.y !== k.dy) { S.drag = { x: k.dx, y: k.dy }; ch = true; }
+  if (ch) { const el = $('size'); if (el) { el.value = Math.round(S.size * 100); if ($('sizeV')) $('sizeV').textContent = el.value + '%'; }
+    if (performance.now() - (AI.holdMsg || 0) > 1500) { AI.holdMsg = performance.now(); setHud('รูปนี้แต่งด้วย AI แล้ว น้องอยู่ในภาพแล้วจึงขยับไม่ได้ · เปลี่ยนฟิลเตอร์ได้ · ถ่ายใหม่ถ้าจะจัดตำแหน่งใหม่'); } } }
+// A different filter after the AI version: the same grade laid over the AI picture (kept once per filter).
+function aiPic() { const lk = LOOKS[S.look]; if (!AI.img) return null; if (!lk || S.look === 'auto' || S.look === AI.look0) return AI.img;
+  if (AI.gc && AI.gcLook === S.look && AI.gcOf === AI.img) return AI.gc;
+  const W = AI.img.width || AI.img.naturalWidth, H = AI.img.height || AI.img.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(AI.img, 0, 0, W, H);
+  const [lift, , con, grain] = lk.a, [split, warm, sat, vig] = lk.b;
+  if (con > .02) { x.globalCompositeOperation = 'soft-light'; x.globalAlpha = Math.min(.6, con * .9); x.drawImage(AI.img, 0, 0, W, H); }
+  if (sat < 1) { x.globalCompositeOperation = 'saturation'; x.globalAlpha = Math.min(1, 1 - sat); x.fillStyle = '#808080'; x.fillRect(0, 0, W, H); }
+  if (warm) { x.globalCompositeOperation = 'soft-light'; x.globalAlpha = Math.min(.4, Math.abs(warm) * .36); x.fillStyle = warm > 0 ? '#ffa24a' : '#4a9cff'; x.fillRect(0, 0, W, H); }
+  if (split > .3 && sat > 0) { x.globalCompositeOperation = 'soft-light'; x.globalAlpha = Math.min(.16, split * .1); x.fillStyle = '#6aa5a8'; x.fillRect(0, 0, W, H); }
+  if (lift > 0) { const v = Math.round(lift * 255 * 1.4); x.globalCompositeOperation = 'screen'; x.globalAlpha = 1; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(0, 0, W, H); }
+  if (vig > 0) { const vg = x.createRadialGradient(W / 2, H * .48, Math.min(W, H) * .34, W / 2, H * .48, Math.hypot(W, H) * .62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${Math.min(.6, vig * 1.1)})`); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.fillStyle = vg; x.fillRect(0, 0, W, H); }
+  if (grain > .02) { if (!AI.gr) { const g = document.createElement('canvas'); g.width = g.height = 256; const gx = g.getContext('2d'), d = gx.createImageData(256, 256); let sd = 11; for (let i = 0; i < d.data.length; i += 4) { sd = (sd * 1664525 + 1013904223) >>> 0; const v = 128 + ((sd >>> 16) % 97) - 48; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } gx.putImageData(d, 0, 0); AI.gr = g; }
+    const k = Math.max(1, Math.round(Math.max(W, H) / 1100)); x.globalCompositeOperation = 'overlay'; x.globalAlpha = Math.min(.3, grain * 3.2); x.imageSmoothingEnabled = false; for (let yy = 0; yy < H; yy += 256 * k) for (let xx = 0; xx < W; xx += 256 * k) x.drawImage(AI.gr, xx, yy, 256 * k, 256 * k); }
+  AI.gc = c; AI.gcLook = S.look; AI.gcOf = AI.img; return c; }
 // After the AI version: one soft film finish over the WHOLE picture (her and the room together) — muted colour, lifted blacks, a warm-olive cast,
 // darker corners and fine grain. Sharing one grade is what makes her and the photo read as a single frame. Only with the default look; the other looks keep their own grade.
 const FIN = { on: !/[?&]fin=0/.test(location.search), g: null };
@@ -299,7 +321,7 @@ function aiFinish(x, W, H) {
   x.restore();
 }
 function aiUI() { const b = $('bAI'); if (!b) return; b.hidden = S.mode !== 'photo' || !!window.PODM_APP; b.disabled = AI.busy; b.classList.toggle('on', !!AI.img && AI.on); b.textContent = AI.busy ? 'กำลังแต่ง…' : AI.img ? (AI.on ? 'ดูต้นฉบับ' : '✨ ดูแบบ AI') : '✨ แต่งด้วย AI'; }
-function aiReset() { AI.img = null; AI.on = false; aiUI(); }
+function aiReset() { AI.img = null; AI.on = false; AI.keep = null; AI.gc = null; aiUI(); }
 // Only her, and only her light: the AI picture is used where the character is visible (plus a soft rim for her contact shadow); the person and the background stay the camera's own pixels.
 // Also a sanity check: inside her area the AI picture must still look like the same drawing (same shapes), otherwise the model redrew her — throw it away.
 function aiCompose(im, base, maskC, plate, paC) {
@@ -393,7 +415,7 @@ async function aiRun() {
   if (AI.busy || S.mode !== 'photo') return;
   if (AI.img) { AI.on = !AI.on; aiUI(); dirty = true; return; }
   if (CAP.left() <= 0) { AI.err = 'cap'; setHud(`${USER.mail || 'บัญชีนี้'} ใช้ AI ครบ ${CAP.max} รูปของวันนี้แล้ว · ${GID ? 'ใช้ได้ใหม่หลัง 07:00 น.' : 'พรุ่งนี้ใช้ได้ใหม่'} · รูปปกติใช้ได้ตามเดิม`); return; }
-  AI.busy = true; AI.err = null; aiUI(); setHud('กำลังส่งรูปไปแต่งด้วย AI… ราว 5–10 วินาที'); const sig = aiSig();
+  AI.busy = true; AI.err = null; aiUI(); setHud('กำลังส่งรูปไปแต่งด้วย AI… ราว 5–10 วินาที'); const sig = aiSig2(), look0 = S.look, keep0 = { dx: S.drag.x, dy: S.drag.y }; for (const n of AIK) keep0[n] = S[n];
   try {
     AI.cap = true; try { draw(performance.now() / 1000); } finally { AI.cap = false; }
     const k = Math.min(1, 1184 / Math.max(S.W, S.H)), c = document.createElement('canvas'); c.width = Math.max(256, Math.round(S.W * k / 16) * 16); c.height = Math.max(256, Math.round(S.H * k / 16) * 16);
@@ -409,9 +431,9 @@ async function aiRun() {
     if (!j || !(j.image || j.url)) throw new Error((j && j.error) || 'no image');
     const im = new Image(); if (j.url) { im.crossOrigin = 'anonymous'; im.src = j.url; } else im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
     AI.engine = j.engine || 'flux'; CAP.add();
-    if (S.mode !== 'photo' || aiSig() !== sig) return;
+    if (S.mode !== 'photo' || aiSig2() !== sig) return;
     let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? aiNeutral(im, c) : r.canvas; } // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
-    AI.img = pic; AI.on = true; AI.sig = sig; setHud(eng === 'qwen' && AI.engine !== 'qwen' ? 'ยังไม่ได้ใส่คีย์ Qwen ใน Worker · รูปนี้แต่งด้วย FLUX แทน' : `แต่งด้วย AI แล้ว (${AI.engine === 'qwen' ? 'Qwen' : 'FLUX'}) · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ` + (CAP.max > 0 ? ` · วันนี้เหลือ ${CAP.left()} รูป` : ''));
+    AI.img = pic; AI.on = true; AI.sig = sig; AI.look0 = look0; AI.keep = keep0; AI.gc = null; setHud(eng === 'qwen' && AI.engine !== 'qwen' ? 'ยังไม่ได้ใส่คีย์ Qwen ใน Worker · รูปนี้แต่งด้วย FLUX แทน' : `แต่งด้วย AI แล้ว (${AI.engine === 'qwen' ? 'Qwen' : 'FLUX'}) · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ` + (CAP.max > 0 ? ` · วันนี้เหลือ ${CAP.left()} รูป` : ''));
   } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'login' ? 'ต้องลงชื่อเข้าใช้ด้วย Google ใหม่อีกครั้ง' : AI.err === 'cap' ? `${USER.mail || 'บัญชีนี้'} ใช้ AI ครบ ${CAP.max} รูปของวันนี้แล้ว · ใช้ได้ใหม่หลัง 07:00 น. · รูปปกติใช้ได้ตามเดิม` : AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
 }
@@ -1496,7 +1518,7 @@ function drawCharacter(t) {
 function draw(t) {
   if (S.mode === 'photo' && FLAT.c) { // the finished photo is one flat picture: nothing in it is re-rendered or moves any more
     octx.drawImage(FLAT.c, 0, 0, S.W, S.H); if (AI.cap) return;
-    if (AI.img && AI.on) { octx.drawImage(AI.img, 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
+    if (AI.img && AI.on) { octx.drawImage(aiPic(), 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
     if (S.card) drawCard(); return;
   }
   if (!model) return;
@@ -1545,7 +1567,7 @@ function draw(t) {
   if (FLAT.hold) { octx.drawImage(FLAT.hold, 0, 0, S.W, S.H); if (S.mode === 'photo' && S.card) drawCard(); return; } // shutter pressed: the last picture stands still (grid gone) while the photo is finished behind it
   if (ring && S.mode === 'live' && !shooting && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
   if (S.mode === 'live' && !shooting && !FLAT.hold && floorOn()) drawFloor(); else FLR.hit = false; // from the moment the shutter is pressed nothing of the floor guide is drawn any more, whatever happens to the capture
-  if (AI.img && AI.on && S.mode === 'photo') { octx.drawImage(AI.img, 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
+  if (AI.img && AI.on && S.mode === 'photo') { octx.drawImage(aiPic(), 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
 }
@@ -1561,14 +1583,14 @@ function loop(now) {
   const live = S.mode === 'live', idle = S.mode === 'idle';
   const animate = live || idle || pop < 1 || busyAnim || now < animUntil;
   if (S.mode !== 'photo') { FLAT.c = null; FLAT.sig = ''; }
-  else { const sg = aiSig();
+  else { aiHold(); const sg = aiSig();
     if (dirty || shooting) FLAT.hashT = performance.now(); // something just changed and is not on screen yet: the stand-still clock starts over
     if (shooting) FLAT.t0 = now; // still being finished (sharpest frame, body re-read): the clock for "settled" starts after that
     if (sg !== FLAT.sig) { FLAT.first = FLAT.shot !== AI.shot; FLAT.shot = AI.shot; FLAT.sig = sg; FLAT.c = null; FLAT.t0 = now; FLAT.hashT = performance.now(); }
     else if (!FLAT.c && !S.ai && !S.skel && !AI.busy && !shooting && now - FLAT.t0 > 500 && performance.now() - (FLAT.hashT || 0) > 900 && (stillKind === 'stream' || (S.lm && rig.visible && PL.alpha > .98) || now - FLAT.t0 > 8000)) flatten(now); }
   if (FLAT.hold && (performance.now() - FLAT.holdT > 7000 || (S.mode !== 'photo' && !shooting))) { FLAT.hold = null; dirty = true; }
   if (S.autoAI && S.mode === 'photo' && FLAT.c && !AI.img && !AI.busy && AI.autoShot !== AI.shot && !window.PODM_APP) { AI.autoShot = AI.shot; aiRun(); } // straight after the shot (once per photo): the AI version is made without pressing anything
-  if (AI.img && (S.mode !== 'photo' || aiSig() !== AI.sig)) { aiReset(); if (S.mode === 'photo') setHud('รูปเปลี่ยนแล้ว · กด “แต่งด้วย AI” ใหม่ได้'); }
+  if (AI.img && (S.mode !== 'photo' || aiSig2() !== AI.sig)) { aiReset(); if (S.mode === 'photo') setHud('รูปเปลี่ยนแล้ว · กด “แต่งด้วย AI” ใหม่ได้'); }
   if (S.mode === 'live' && liveN > 40 && !MKL.mod) mklLoad(); // fetch the colour network while they frame the shot, so the first photo doesn't wait for it
   if (S.mode !== 'photo') { if (HARM.mkl) { HARM.mkl = null; MKL.sig = null; } } else if (!animate && !dirty) mklKick();
   if (!animate && !dirty) return;
@@ -1603,13 +1625,18 @@ function showPress(blob) {
 async function save() {
   const blob = await toBlob(); const name = 'PODM-after-run.jpg';
   if (dl) { try { await dl.save({ filename: name, data: blob }); setHud('บันทึกรูปแล้ว'); } catch (e) { if (e && e.code === 'declined') return; showPress(blob); } return; }
-  if (IS_TOP) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return; }
+  if (IS_TOP) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setHud(/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'กด “ดาวน์โหลด” รูปจะลงแอปไฟล์ · จะเก็บลงแอปรูปภาพ ให้กดปุ่มแชร์ทางขวา แล้วเลือก “บันทึกรูปภาพ”' : 'บันทึกรูปลงเครื่องแล้ว'); return; }
   showPress(blob);
 }
-async function share() {
+const CAN_SHARE = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] })); } catch { return false; } })();
+async function share() { // the right button: the phone's own share sheet (pick the app or person); where a browser has none, the picture is copied so it can be pasted anywhere
   const blob = await toBlob(); const file = new File([blob], 'PODM-after-run.jpg', { type: 'image/jpeg' });
-  try { await navigator.share({ files: [file], title: 'วิ่งจบแล้ว กับ PODM' }); } catch {}
+  if (CAN_SHARE) { try { await navigator.share({ files: [file], title: 'วิ่งจบแล้ว กับ PODM' }); } catch {} return; }
+  try { const c = document.createElement('canvas'), im = await createImageBitmap(blob); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); const png = await new Promise((r) => c.toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); setHud('คัดลอกรูปแล้ว · วางในแชตหรือโพสต์ที่ต้องการได้เลย'); } catch { showPress(blob); }
 }
+
 
 // ---------------- UI ----------------
 function updateUI() {
@@ -1618,7 +1645,7 @@ function updateUI() {
   $('cta').hidden = !idle; $('bLive').hidden = !CAN_LIVE; $('bCam').classList.toggle('gold', !CAN_LIVE);
   $('bShot').hidden = !live; $('bFlip').hidden = !live; if ($('bNative')) $('bNative').hidden = !live;
   $('bSave').hidden = !photo; $('bNew').hidden = idle; $('bReset').hidden = !(photo || (live && (FLR.pin || S.lock || S.drag.x || S.drag.y)));
-  $('bShare').hidden = !(photo && IS_TOP && navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
+  $('bShare').hidden = !(photo && IS_TOP);
   stageEl.classList.toggle('edit', photo);
   dirty = true;
 }
