@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=46';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=46';
+import { createFace } from './face.js?v=47';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=47';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
@@ -279,7 +279,7 @@ function flatten(now) {
 }
 // "แต่งด้วย AI": the finished photo (without the stats card) goes to our Cloudflare Worker, an image model re-lights the character into the scene, the answer replaces the picture.
 // Free daily allowance shared by everyone; the person presses the button for each photo (it leaves the phone only then).
-const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), full: !/[?&]ai=(light|char)/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
+const AI = { url: 'https://podm-ai.supalerkmic01.workers.dev/edit', minSim: .35, lightOnly: /[?&]ai=light/.test(location.search), full: /[?&]ai=full/.test(location.search), img: null, on: false, busy: false, cap: false, sig: '' };
 const aiSig = () => JSON.stringify([S.engine, S.pose, S.mood, S.look, S.side, S.place, S.size, S.light, S.drag.x, S.drag.y, S.W, S.H, stillKind, AI.shot]);
 const aiSig2 = () => JSON.stringify([S.W, S.H, stillKind, AI.shot]); // what the AI version belongs to: this photo. It stays through filter changes, and the character is held where she was generated.
 // Once a photo has its AI version, she is part of that picture: placement, size, pose, face and light are held as they were (a new filter is laid over the AI picture instead).
@@ -305,7 +305,7 @@ function aiPic() { const lk = LOOKS[S.look]; if (!AI.img) return null; if (!lk |
   AI.gc = c; AI.gcLook = S.look; AI.gcOf = AI.img; return c; }
 // After the AI version: one soft film finish over the WHOLE picture (her and the room together) — muted colour, lifted blacks, a warm-olive cast,
 // darker corners and fine grain. Sharing one grade is what makes her and the photo read as a single frame. Only with the default look; the other looks keep their own grade.
-const FIN = { on: !/[?&]fin=0/.test(location.search), g: null };
+const FIN = { on: /[?&]fin=1/.test(location.search), g: null }; // off by default: the real photo keeps its own colours
 function aiFinish(x, W, H) {
   if (!FIN.on || AI.full || S.look !== 'auto') return; // the AI's whole picture already carries its own grade
   x.save(); x.globalAlpha = 1;
@@ -432,7 +432,7 @@ async function aiRun() {
     const im = new Image(); if (j.url) { im.crossOrigin = 'anonymous'; im.src = j.url; } else im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
     AI.engine = j.engine || 'flux'; CAP.add();
     if (S.mode !== 'photo' || aiSig2() !== sig) return;
-    let pic = im; if (maskC) { const r = aiCompose(im, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? aiNeutral(im, c) : r.canvas; } // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
+    let pic = im; if (maskC) { const src = aiNeutral(im, c), r = aiCompose(src, c, maskC, plate, paC); AI.sim = +r.sim.toFixed(3); AI.area = +r.area.toFixed(3); if (r.area > .003 && r.sim < AI.minSim) throw new Error('redrawn'); pic = AI.full ? src : r.canvas; } // default: only the character is taken from the AI picture (same colour balance as the photo); people and background stay the real photo, pixel for pixel. ?ai=full = the AI's whole picture // default: the AI's whole picture (her, the light, the grade — one frame); ?ai=char keeps only her from it
     AI.img = pic; AI.on = true; AI.sig = sig; AI.look0 = look0; AI.keep = keep0; AI.gc = null; setHud(eng === 'qwen' && AI.engine !== 'qwen' ? 'ยังไม่ได้ใส่คีย์ Qwen ใน Worker · รูปนี้แต่งด้วย FLUX แทน' : `แต่งด้วย AI แล้ว (${AI.engine === 'qwen' ? 'Qwen' : 'FLUX'}) · แตะปุ่มเดิมเพื่อเทียบกับต้นฉบับ` + (CAP.max > 0 ? ` · วันนี้เหลือ ${CAP.left()} รูป` : ''));
   } catch (e) { AI.err = String(e && e.message || e).slice(0, 160); setHud(AI.err === 'login' ? 'ต้องลงชื่อเข้าใช้ด้วย Google ใหม่อีกครั้ง' : AI.err === 'cap' ? `${USER.mail || 'บัญชีนี้'} ใช้ AI ครบ ${CAP.max} รูปของวันนี้แล้ว · ใช้ได้ใหม่หลัง 07:00 น. · รูปปกติใช้ได้ตามเดิม` : AI.err === 'redrawn' ? 'AI วาดน้องเพี้ยนไป เลยไม่ใช้ผลนี้ · กดอีกครั้งได้' : /quota|limit|allocation|neuron|429|4006/i.test(AI.err) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว · ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
   finally { AI.busy = false; aiUI(); dirty = true; }
