@@ -80,7 +80,7 @@ function drawStats(x) { if (!S.stats) return; const F = '"Outfit","Noto Sans Tha
 const shotC = mk(), chC = mk(), bgC = mk();
 // ---- the timeline of a shot ----
 //  aim    "วางหน้าในกรอบขาว": white corners show where you go, orange corners where the avatar will stand (it is not there yet)
-//  fit    "พอดีแล้ว · ค้างไว้": your face is inside the corners; they turn orange; hold for a moment
+//  fit    "พอดีแล้ว · กดถ่ายได้เลย": your face is inside the corners; they turn orange; the shot waits for the white button
 //  summon "กำลังเรียกตัวละคร": your corners go, sparkles gather in the avatar's place
 //  then the picture is taken: the avatar stands there and the run's numbers are on it
 const PH = { p: 'aim', fitT: 0, t0: 0, detT: 0, face: null };
@@ -95,7 +95,7 @@ function tag(x, b, txt, bg, fg) { x.save(); x.font = `600 31px ${F0}`; const tw 
 function sparkles(x, b, t) { const cx = b.x + b.w / 2, cy = b.y + b.h * .52, R = Math.min(b.w, b.h) * .36, k = Math.min(1, t / 1200); x.save();
   for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + t / 520 * (i % 2 ? 1 : -1.3), rr = R * (1 - .55 * k) * (i % 3 ? 1 : .62), px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr * .8, al = .35 + .5 * Math.abs(Math.sin(t / 170 + i));
     const g = x.createRadialGradient(px, py, 0, px, py, 26); g.addColorStop(0, `rgba(255,214,170,${al})`); g.addColorStop(1, 'rgba(255,214,170,0)'); x.fillStyle = g; x.fillRect(px - 26, py - 26, 52, 52); } x.restore(); }
-function chip() { const e = $('chip'); const t = S.review ? '' : PH.p === 'summon' ? 'กำลังเรียกตัวละคร' : S.solo ? 'กดปุ่มขาวเพื่อเรียกตัวละคร' : PH.p === 'fit' ? 'พอดีแล้ว · ค้างไว้' : 'วางหน้าในกรอบขาว'; if (e.textContent !== t) e.textContent = t; e.hidden = !t; }
+function chip() { const e = $('chip'); const t = S.review ? '' : PH.p === 'summon' ? 'กำลังเรียกตัวละคร' : S.solo ? 'กดปุ่มขาวเพื่อเรียกตัวละคร' : PH.p === 'fit' ? 'พอดีแล้ว · กดถ่ายได้เลย' : 'วางหน้าในกรอบขาว'; if (e.textContent !== t) e.textContent = t; e.hidden = !t; }
 function paint() {
   if (S.review) { ctx.drawImage(shotC, 0, 0); drawStats(ctx); return; }
   drawBg(ctx); avatar(); const now = performance.now(), av = boxAv();
@@ -114,7 +114,7 @@ function faceFits() { if (!FD) return false; try { detX.setTransform(270 / W, 0,
     for (const d of (r && r.detections) || []) { const o = d.boundingBox; if (!o) continue; const fx = (o.originX + o.width / 2) * k, fy = (o.originY + o.height / 2) * k, fw = o.width * k; PH.face = { x: fx, y: fy, w: fw };
       if (fx > b.x + b.w * .12 && fx < b.x + b.w * .88 && fy > b.y + b.h * .1 && fy < b.y + b.h * .9 && fw > b.w * .34 && fw < b.w * 1.25) return true; } } catch {} return false; }
 function aimStep(now) { if (S.review || S.busy || S.solo || PH.p === 'summon' || S.src !== 'live' || !FD || now - PH.detT < 170) return; PH.detT = now;
-  if (faceFits()) { if (PH.p !== 'fit') { PH.p = 'fit'; PH.fitT = now; } else if (now - PH.fitT > 1100) summon(); } else if (PH.p === 'fit') PH.p = 'aim'; chip(); }
+  if (faceFits()) { if (PH.p !== 'fit') { PH.p = 'fit'; PH.fitT = now; } } else if (PH.p === 'fit') PH.p = 'aim'; chip(); }
 let last = 0;
 function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; const now = performance.now();
   if (!S.review && (S.src === 'live' || PH.p === 'summon')) { if (t - last < 30) return; last = t; if (S.src === 'live' && t - lightT > 450 && cam.videoWidth) { lightT = t; matchLight(cam); } aimStep(now); paint(); return; }
