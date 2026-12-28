@@ -187,10 +187,8 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
     <div class="tabs" role="tablist"><button role="tab" id="tPhoto" aria-selected="true">ภาพถ่าย</button><button role="tab" id="tStats" aria-selected="false">สถิติวิ่ง</button></div>
     <button class="pill" id="bEdit" hidden style="justify-self:center;background:none;border-color:transparent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/></svg><span id="bEditT">แก้ไขสถิติตัวอย่าง</span></button>
     <div class="acts"><button class="big" id="bSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึกรูป</button><button class="rnd" id="bShare" aria-label="แชร์รูป"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button></div>
-    <button class="big ghost" id="bAI">✨ แต่งอวาตาร์ด้วย AI</button>
-    <div id="login" hidden><p class="muted" style="text-align:center">ลงชื่อเข้าใช้ด้วย Google เพื่อใช้ AI (บัญชีละ 5 รูปต่อวัน)</p><div id="gBtn" style="color-scheme:light"></div></div>
     <p id="msg">บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล</p>
-    <p class="muted" style="text-align:center">รูปประกอบขึ้นในเครื่องของคุณ จะถูกส่งออกไปเฉพาะตอนกด “แต่งอวาตาร์ด้วย AI” · <a href="privacy.html" style="color:inherit">นโยบายความเป็นส่วนตัว</a></p>
+    <p class="muted" style="text-align:center">รูปประกอบขึ้นในเครื่องของคุณ ไม่ถูกส่งไปที่เซิร์ฟเวอร์ · <a href="privacy.html" style="color:inherit">นโยบายความเป็นส่วนตัว</a></p>
   </div>
 </div>
 <dialog id="dlg">
@@ -220,7 +218,7 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
 </dialog>
 <input type="file" id="fPick" accept="image/*" hidden>
 <noscript>กรุณาเปิด JavaScript เพื่อใช้กล้อง PODM</noscript>
-<script>window.PODM_ASSETS="https://podm.club/snap/img/";window.PODM_GID="565540081462-m0ts1qip2sqr5elsl1iqpv31qe6q4444.apps.googleusercontent.com";window.PODM_AI="https://podm-ai.supalerkmic01.workers.dev";</script>
-<script type="module" src="snap.js?v=54"></script>
+<script>window.PODM_ASSETS="https://podm.club/snap/img/";</script>
+<script type="module" src="snap.js?v=55"></script>
 </body>
 </html>

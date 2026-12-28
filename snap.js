@@ -1,6 +1,6 @@
 // PODM Snap — a photo with your PODM avatar in a locked layout: you on one side, the avatar on the other.
 // Avatar pictures, sample photos and fonts are the ones on podm.club (loaded from there). Everything is put together on this device;
-// a picture leaves it only when "แต่งอวาตาร์ด้วย AI" is pressed.
+// nothing is uploaded.
 const $ = (id) => document.getElementById(id);
 const W = 1080, H = 1920;
 const view = $('view'), ctx = view.getContext('2d'), cam = $('cam');
@@ -132,41 +132,9 @@ $('bShare').onclick = async () => { const b = await outBlob(), f = new File([b],
   try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'วิ่งจบแล้ว กับ PODM' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { const c = mk(), x = c.getContext('2d'); x.drawImage(await createImageBitmap(b), 0, 0); const png = await new Promise((r) => c.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); msg('คัดลอกรูปแล้ว วางในแชตหรือโพสต์ที่ต้องการได้เลย'); } catch { msg('เบราว์เซอร์นี้แชร์ไม่ได้ ใช้ปุ่มบันทึกรูปแทน'); } };
 
-// ---- AI: only the character is taken from the AI picture; you and the background stay the real photo ----
-const AI = { url: String(window.PODM_AI || ''), gid: String(window.PODM_GID || ''), sid: '', mail: '' };
-try { AI.sid = localStorage.getItem('podm-sid') || ''; AI.mail = localStorage.getItem('podm-user') || ''; } catch {}
-function aiBtn() { const b = $('bAI'); b.disabled = S.busy; b.textContent = S.busy ? 'กำลังแต่ง… ราว 10 วินาที' : S.ai ? (S.aiOn ? 'ดูต้นฉบับ' : '✨ ดูแบบ AI') : '✨ แต่งอวาตาร์ด้วย AI'; }
-function charMask() { const m = mk(), x = m.getContext('2d'); for (const r of [7, 14]) for (let i = 0; i < 8; i++) x.drawImage(chC, Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r); x.drawImage(chC, 0, 0); return m; }
-function neutral(im) { const n = 32, c = mk(n, n), x = c.getContext('2d', { willReadFrequently: true }); const mean = (s) => { x.drawImage(s, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data, m = [4, 4, 4]; for (let i = 0; i < d.length; i += 4) { m[0] += d[i] / (n * n); m[1] += d[i + 1] / (n * n); m[2] += d[i + 2] / (n * n); } return m; };
-  const a = mean(shotC), b = mean(im); let g = [a[0] / b[0], a[1] / b[1], a[2] / b[2]]; const l = (.3 * b[0] * g[0] + .59 * b[1] * g[1] + .11 * b[2] * g[2]) / (.3 * b[0] + .59 * b[1] + .11 * b[2]); g = g.map((v) => Math.min(1.4, Math.max(.7, v / l)));
-  const o = mk(), ox = o.getContext('2d', { willReadFrequently: true }); ox.drawImage(im, 0, 0, W, H); const id = ox.getImageData(0, 0, W, H), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * g[0]); d[i + 1] = Math.min(255, d[i + 1] * g[1]); d[i + 2] = Math.min(255, d[i + 2] * g[2]); } ox.putImageData(id, 0, 0); return o; }
-async function aiRun() {
-  if (S.busy) return; if (S.ai) { S.aiOn = !S.aiOn; aiBtn(); dirty = true; return; }
-  if (!AI.sid) { showLogin(); return; }
-  S.busy = true; aiBtn(); msg('กำลังส่งรูปไปแต่งด้วย AI…');
-  try { const s = mk(720, 1280); s.getContext('2d').drawImage(shotC, 0, 0, 720, 1280); const blob = await new Promise((r) => s.toBlob(r, 'image/jpeg', .9));
-    const fd = new FormData(); fd.append('image', blob, 'a.jpg'); fd.append('width', 720); fd.append('height', 1280); fd.append('g', 'flux'); fd.append('s', AI.sid);
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 70000); let j; try { j = await (await fetch(AI.url + '/edit', { method: 'POST', body: fd, signal: ctl.signal })).json(); } finally { clearTimeout(to); }
-    if (j && j.error === 'login') { AI.sid = ''; try { localStorage.removeItem('podm-sid'); } catch {} showLogin(); throw new Error('login'); }
-    if (j && j.error === 'cap') throw new Error('cap');
-    if (!j || !j.image) throw new Error((j && j.error) || 'no image');
-    const im = new Image(); im.src = 'data:image/jpeg;base64,' + j.image; await im.decode();
-    const t = neutral(im), tx = t.getContext('2d'); tx.globalCompositeOperation = 'destination-in'; tx.drawImage(charMask(), 0, 0);
-    const o = mk(), ox = o.getContext('2d'); ox.drawImage(shotC, 0, 0); ox.drawImage(t, 0, 0); S.ai = o; S.aiOn = true;
-    msg('แต่งอวาตาร์ด้วย AI แล้ว คนกับฉากหลังเป็นรูปจริง' + (j.max > 0 ? ` · วันนี้เหลือ ${j.left} รูป` : ''));
-  } catch (e) { const m = String(e && e.message || e); msg(m === 'login' ? 'ลงชื่อเข้าใช้ด้วย Google ก่อน แล้วกดแต่งอีกครั้ง' : m === 'cap' ? `${AI.mail || 'บัญชีนี้'} ใช้ AI ครบโควต้าของวันนี้แล้ว ใช้ได้ใหม่หลัง 07:00 น.` : /quota|limit|allocation|neuron|429|4006/i.test(m) ? 'โควต้า AI ฟรีของวันนี้หมดแล้ว ใช้รูปปกติได้เลย' : 'แต่งด้วย AI ไม่สำเร็จ ลองอีกครั้งได้'); }
-  S.busy = false; aiBtn(); dirty = true; }
-$('bAI').onclick = aiRun;
-function showLogin() { $('login').hidden = false; msg('ลงชื่อเข้าใช้ด้วย Google ก่อน แล้วกดแต่งอีกครั้ง');
-  const go = (n = 0) => { const g = window.google && window.google.accounts && window.google.accounts.id; if (!g) { if (n < 60) setTimeout(() => go(n + 1), 250); else msg('โหลดปุ่ม Google ไม่ได้ ถ้าเปิดจากในแอป LINE/Facebook/IG ให้เปิดลิงก์นี้ใน Safari หรือ Chrome'); return; }
-    g.initialize({ client_id: AI.gid, callback: onCred, itp_support: true }); g.renderButton($('gBtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'th', width: 280 }); };
-  if (!document.getElementById('gsi')) { const s = document.createElement('script'); s.id = 'gsi'; s.src = 'https://accounts.google.com/gsi/client'; s.async = true; document.head.appendChild(s); } go(); }
-async function onCred(r) { try { const fd = new FormData(); fd.append('credential', String(r && r.credential || '')); const j = await (await fetch(AI.url + '/login', { method: 'POST', body: fd })).json(); if (!j || !j.sid) throw 0;
-    AI.sid = j.sid; AI.mail = j.email; try { localStorage.setItem('podm-sid', j.sid); localStorage.setItem('podm-user', j.email); } catch {} $('login').hidden = true; msg(`เข้าใช้ด้วย ${j.email} แล้ว`); aiRun(); } catch { msg('เข้าด้วย Google ไม่สำเร็จ ลองอีกครั้ง'); } }
-
 // ---- UI state ----
-function ui() { document.body.classList.toggle('review', S.review); $('uiTop').hidden = $('uiBot').hidden = $('bTimer').hidden = S.review; $('panel').hidden = !S.review; $('looks').hidden = S.review; $('bFace').hidden = S.review; if (S.review) { tab(false); $('login').hidden = true; closeMenus(); }
-  $('bFlip').hidden = S.src !== 'live'; $('bCamT').textContent = S.src === 'live' ? 'ปิดกล้อง' : 'เปิดกล้อง'; $('src').textContent = S.src === 'live' ? 'กล้องของคุณ' : S.src === 'still' ? 'รูปจากเครื่อง' : 'ภาพตัวอย่าง'; $('bSide').hidden = S.solo; aiBtn(); }
+function ui() { document.body.classList.toggle('review', S.review); $('uiTop').hidden = $('uiBot').hidden = $('bTimer').hidden = S.review; $('panel').hidden = !S.review; $('looks').hidden = S.review; $('bFace').hidden = S.review; if (S.review) { tab(true); closeMenus(); }
+  $('bFlip').hidden = S.src !== 'live'; $('bCamT').textContent = S.src === 'live' ? 'ปิดกล้อง' : 'เปิดกล้อง'; $('src').textContent = S.src === 'live' ? 'กล้องของคุณ' : S.src === 'still' ? 'รูปจากเครื่อง' : 'ภาพตัวอย่าง'; $('bSide').hidden = S.solo; }
 ui();
 
 // ---- menus: sample photo, expression, look ----
@@ -193,4 +161,4 @@ $('dRe').onclick = demoPlay; $('dX').onclick = demoClose; $('dGo').onclick = dem
 $('dLook').onclick = () => { demoClose(); if (matchMedia('(max-width:820px)').matches) document.body.classList.add('looks'); };
 $('demo').addEventListener('cancel', () => { clearTimeout(demoT); try { localStorage.setItem('podm-snap-demo', '1'); } catch {} });
 try { if (!localStorage.getItem('podm-snap-demo') && !/[?&]demo=0/.test(location.search)) demoOpen(); } catch { demoOpen(); }
-window.__snap = { S, AI, lay, get model() { return ready(); }, onCred, shotC, chC };
+window.__snap = { S, lay, get model() { return ready(); }, shotC, chC };
