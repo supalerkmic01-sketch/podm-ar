@@ -80,8 +80,9 @@ function paint() {
   drawBg(ctx); if (ready()) { drawShadow(ctx); drawAvatar(ctx); }
   if (S.src === 'live' && !S.solo) guide(ctx);
 }
-function guide(x) { const gx = (S.side === 'left' ? .45 : .05) * W, gy = .2 * H, gw = .5 * W, gh = .3 * H, r = 60; x.save(); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 6; x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 10;
-  x.beginPath(); x.moveTo(gx + r, gy); x.arcTo(gx + gw, gy, gx + gw, gy + gh, r); x.arcTo(gx + gw, gy + gh, gx, gy + gh, r); x.arcTo(gx, gy + gh, gx, gy, r); x.arcTo(gx, gy, gx + gw, gy, r); x.closePath(); x.stroke(); x.restore(); }
+function guide(x) { const gx = (S.side === 'left' ? .504 : .08) * W, gy = .242 * H, gw = .416 * W, gh = .318 * H, l = 46, t = 8; x.save(); x.fillStyle = '#f6e6d2'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 10;
+  for (const [cx, cy, sx, sy] of [[gx, gy, 1, 1], [gx + gw, gy, -1, 1], [gx, gy + gh, 1, -1], [gx + gw, gy + gh, -1, -1]]) { x.fillRect(cx, cy, sx * l, sy * t); x.fillRect(cx, cy, sx * t, sy * l); }
+  const F = '"Outfit","Noto Sans Thai",system-ui,sans-serif', txt = 'ตำแหน่งของคุณ'; x.font = `600 30px ${F}`; const tw = x.measureText(txt).width + 44, lx = gx + gw * .5 - tw / 2, ly = gy - 62; x.shadowBlur = 0; x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(lx, ly, tw, 46, 23) : x.rect(lx, ly, tw, 46); x.fill(); x.fillStyle = '#1d1208'; x.textBaseline = 'middle'; x.fillText(txt, lx + 22, ly + 24); x.restore(); }
 let last = 0;
 function loop(t) { requestAnimationFrame(loop); if (document.hidden) return;
   if (S.src === 'live' && !S.review) { if (t - last < 30) return; last = t; if (t - lightT > 450 && cam.videoWidth) { lightT = t; matchLight(cam); } paint(); return; }
@@ -171,7 +172,7 @@ ui();
 // ---- menus: sample photo, expression, look ----
 function closeMenus() { $('mnSample').hidden = $('mnFace').hidden = true; document.body.classList.remove('looks'); }
 function menu(el, rows, cur, pick) { el.textContent = ''; rows.forEach((r, i) => { const b = document.createElement('button'); b.setAttribute('aria-pressed', i === cur); if (r[1]) { const t = new Image(); t.src = r[1]; t.alt = ''; b.appendChild(t); } b.appendChild(document.createTextNode(r[0])); b.onclick = () => { pick(i); closeMenus(); }; el.appendChild(b); }); }
-$('bSample').onclick = () => { const open = $('mnSample').hidden; closeMenus(); if (!open) return; menu($('mnSample'), SAMPLES.map(([n, f]) => [n, `${BASE}thumb-${f}.webp`]), S.src === 'sample' ? S.sample : -1, (i) => { stopCam(); S.sample = i; S.src = 'sample'; S.still = null; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; }); $('mnSample').hidden = false; };
+$('bSample').onclick = () => { const open = $('mnSample').hidden; closeMenus(); if (!open) return; menu($('mnSample'), SAMPLES.map(([n, f]) => [n, `${BASE}thumb-${f}.webp`]), S.src === 'sample' ? S.sample : -1, (i) => { stopCam(); S.sample = i; S.src = 'sample'; S.still = null; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; }); { const b = document.createElement('button'); b.textContent = 'ดูตัวอย่าง AR'; b.onclick = () => { closeMenus(); demoOpen(); }; $('mnSample').appendChild(b); } $('mnSample').hidden = false; };
 $('bFace').onclick = () => { const open = $('mnFace').hidden; closeMenus(); if (!open) return; menu($('mnFace'), EXPRS.map((n) => [n]), S.expr, (i) => { S.expr = i; keep(); dirty = true; }); $('mnFace').hidden = false; };
 function looksUI() { const fc = $('faces'), it = $('items'); fc.textContent = ''; it.textContent = '';
   FACES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', i === S.face); b.innerHTML = `<span class="hex"><img alt="" src="${BASE}c/face-${i}.webp"></span>`; b.onclick = () => { S.face = i; keep(); looksUI(); dirty = true; }; fc.appendChild(b); });
@@ -182,4 +183,14 @@ $('bLook').onclick = () => { const on = !document.body.classList.contains('looks
 $('bLookDone').onclick = closeMenus;
 $('bSide').onclick = () => { S.side = S.side === 'right' ? 'left' : 'right'; keep(); dirty = true; };
 looksUI();
+
+// ---- AR preview: a short played example of the whole thing (where you go, where the avatar goes, the finished picture) ----
+let demoT = 0;
+function demoPlay() { const a = $('ar'); a.classList.remove('res'); clearTimeout(demoT); demoT = setTimeout(() => a.classList.add('res'), 2400); }
+function demoOpen() { const d = $('demo'); if (d.open) return; d.showModal ? d.showModal() : d.setAttribute('open', ''); demoPlay(); }
+function demoClose() { clearTimeout(demoT); $('demo').close(); try { localStorage.setItem('podm-snap-demo', '1'); } catch {} }
+$('dRe').onclick = demoPlay; $('dX').onclick = demoClose; $('dGo').onclick = demoClose;
+$('dLook').onclick = () => { demoClose(); if (matchMedia('(max-width:820px)').matches) document.body.classList.add('looks'); };
+$('demo').addEventListener('cancel', () => { clearTimeout(demoT); try { localStorage.setItem('podm-snap-demo', '1'); } catch {} });
+try { if (!localStorage.getItem('podm-snap-demo') && !/[?&]demo=0/.test(location.search)) demoOpen(); } catch { demoOpen(); }
 window.__snap = { S, AI, lay, get model() { return ready(); }, onCred, shotC, chC };

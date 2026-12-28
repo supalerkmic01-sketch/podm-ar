@@ -95,6 +95,39 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
 #fStats{display:grid;gap:12px}
 #fStats h2{margin:0;font-weight:700;font-size:22px;display:flex;align-items:center;gap:10px}
 #fStats h2:before{content:"";width:22px;height:17px;background:repeating-linear-gradient(110deg,var(--acc) 0 5px,#0000 5px 9px)}
+#demo{padding:0;width:min(94vw,calc((100dvh - 110px)*9/16),440px);border:0;border-radius:22px;overflow:hidden;background:#faf6f0}
+.ar{position:relative;aspect-ratio:9/16;container-type:inline-size;overflow:hidden;background:#000;color:#fff;font-family:"Outfit","Noto Sans Thai",system-ui,sans-serif}
+.ar>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ar .x{position:absolute;right:3.5%;top:2%;z-index:5;width:9cqw;height:9cqw;min-width:40px;min-height:40px;border-radius:50%;background:#9aa0b4cc;color:#1d1208;display:grid;place-items:center;outline:2px solid var(--acc);outline-offset:2px}
+.ar .chip{position:absolute;padding:.9cqw 2.4cqw;border-radius:99px;font-weight:600;font-size:2.7cqw;white-space:nowrap}
+.ar .ok{left:50%;top:5.6%;transform:translateX(-50%);background:#2a211bdd}
+.ar .me{left:20.5%;top:20.6%;background:#fff;color:#1d1208}
+.ar .av{left:62.5%;top:34.6%;background:var(--acc);color:#1d1208}
+.ar .br{position:absolute;--c:#fff;--t:.75cqw;--l:4cqw;--r:2cqw;background:
+ linear-gradient(var(--c),var(--c)) 0 0/var(--l) var(--t),linear-gradient(var(--c),var(--c)) 0 0/var(--t) var(--l),
+ linear-gradient(var(--c),var(--c)) 100% 0/var(--l) var(--t),linear-gradient(var(--c),var(--c)) 100% 0/var(--t) var(--l),
+ linear-gradient(var(--c),var(--c)) 0 100%/var(--l) var(--t),linear-gradient(var(--c),var(--c)) 0 100%/var(--t) var(--l),
+ linear-gradient(var(--c),var(--c)) 100% 100%/var(--l) var(--t),linear-gradient(var(--c),var(--c)) 100% 100%/var(--t) var(--l);background-repeat:no-repeat;opacity:.95}
+.ar .bme{left:8%;top:24.2%;width:41.6%;height:31.8%;--c:#f1d7b8}
+.ar .bav{left:46.3%;top:38%;width:49.4%;height:37.7%;--c:var(--acc)}
+.ar .mock{position:absolute;left:0;right:0;bottom:3%;display:grid;justify-items:center;gap:2.4cqw}
+.ar .mock .sg{display:flex;padding:.6cqw;border-radius:99px;background:#2a211bdd;font-size:2.7cqw;font-weight:600}
+.ar .mock .sg span{padding:1.1cqw 2.6cqw;border-radius:99px}.ar .mock .sg span:first-child{background:var(--acc);color:#1d1208}
+.ar .mock i{width:12cqw;height:12cqw;border-radius:50%;background:#fff;outline:.7cqw solid #0006;outline-offset:-1.6cqw}
+.ar .fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.ar .ch{position:absolute;right:.5%;top:36%;height:55.2%;opacity:0;transform:translateY(4%) scale(.94);transform-origin:50% 100%;filter:drop-shadow(0 1.5cqw 2.5cqw #0007)}
+.ar .card{position:absolute;inset:auto 0 0 0;padding:28cqw 6cqw 4.6cqw;background:linear-gradient(#0000,#000a 55%,#000d);opacity:0}
+.ar .card .pl{font-size:2.9cqw;font-weight:600}.ar .card .pl b{font-weight:700}.ar .card .pl span{color:#f0c9a0}
+.ar .card .km{font-weight:700;font-size:11cqw;line-height:1.05;letter-spacing:-.01em}.ar .card .km small{font-size:3.2cqw;font-weight:600;margin-left:1cqw}
+.ar .card .cs{display:flex;gap:3.4cqw;margin-top:.6cqw}.ar .card .cs div{font-weight:600;font-size:3.6cqw;line-height:1.25}.ar .card .cs small{display:block;font-weight:400;font-size:2.3cqw;opacity:.85}
+.ar .card svg{position:absolute;right:8%;bottom:14cqw;width:25cqw;height:auto}
+.ar .card img{position:absolute;right:6%;bottom:3.4cqw;width:26.5cqw}
+.ar.res .gd{opacity:0;transition:opacity .3s}.ar.res .ch{opacity:1;transform:none;transition:opacity .35s .15s,transform .5s .15s cubic-bezier(.2,1.3,.4,1)}.ar.res .card{opacity:1;transition:opacity .5s .35s}
+.ar.res .fl{animation:fl .5s}@keyframes fl{0%{opacity:.9}100%{opacity:0}}
+.demoFoot{display:flex;gap:8px;justify-content:space-between;padding:10px 12px;background:#faf6f0}
+.demoFoot button{min-height:44px;padding:8px 16px;border-radius:99px;font-weight:600;font-size:14px;color:#2a1c12;border:1px solid #d9cfc3;display:inline-flex;align-items:center;gap:8px}
+.demoFoot .dk{background:#2a1c12;color:#fff;border-color:#2a1c12}.demoFoot .go{background:var(--acc);border-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){.ar *{transition:none!important;animation:none!important}}
 [hidden]{display:none!important}
 @media (max-width:820px){
   #app{padding:0;gap:0}
@@ -170,9 +203,24 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
     <button class="big" id="bUse" value="ok">ใช้สถิตินี้</button>
   </form>
 </dialog>
+<dialog id="demo" aria-label="ตัวอย่างการถ่ายรูปคู่กับอวาตาร์">
+  <div class="ar" id="ar">
+    <img class="bg" src="https://podm.club/img/ar-bg.webp" alt="ตัวอย่างรูปเซลฟี่หลังวิ่ง">
+    <button class="x" id="dX" aria-label="ปิดตัวอย่าง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="gd"><span class="chip ok">พอดีแล้ว · ค้างไว้</span><span class="br bme"></span><span class="chip me">ตำแหน่งของคุณ</span><span class="br bav"></span><span class="chip av">ตำแหน่งอวาตาร์</span>
+      <div class="mock"><div class="sg"><span>คู่กับตัวละคร</span><span>ตัวคนเดียว</span></div><i></i></div></div>
+    <img class="ch" src="https://podm.club/img/ar-char3.webp" alt="อวาตาร์ PODM ยืนข้างคุณ">
+    <div class="card"><div class="pl"><span>สวนเบญจกิติ</span> · <b>Solo Run</b></div><div class="km">10.2<small>กม.</small></div>
+      <div class="cs"><div>1:00:00<small>เวลา</small></div><div>5'53"<small>ต่อ กม.</small></div><div>142<small>หัวใจ</small></div></div>
+      <svg viewBox="0 0 120 80" fill="none"><path d="M52 10c22-8 54 2 60 24 6 22-22 34-50 36C34 72 8 62 8 42 8 24 30 16 52 10Z" stroke="#e0a05e" stroke-width="5" stroke-linejoin="round"/><circle cx="52" cy="10" r="6" fill="#fff" stroke="#e0a05e" stroke-width="3"/></svg>
+      <img src="https://podm.club/img/logo_cream.webp" alt="PODiuM"></div>
+    <div class="fl"></div>
+  </div>
+  <div class="demoFoot"><button id="dRe">ดูอีกครั้ง</button><button class="dk" id="dLook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3c-1 2-5 2-6 0Z"/></svg>ลองแต่งตัว</button><button class="go" id="dGo">ถ่ายรูปคู่</button></div>
+</dialog>
 <input type="file" id="fPick" accept="image/*" hidden>
 <noscript>กรุณาเปิด JavaScript เพื่อใช้กล้อง PODM</noscript>
 <script>window.PODM_ASSETS="https://podm.club/snap/img/";window.PODM_GID="565540081462-m0ts1qip2sqr5elsl1iqpv31qe6q4444.apps.googleusercontent.com";window.PODM_AI="https://podm-ai.supalerkmic01.workers.dev";</script>
-<script type="module" src="snap.js?v=53"></script>
+<script type="module" src="snap.js?v=54"></script>
 </body>
 </html>
