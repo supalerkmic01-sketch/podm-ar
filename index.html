@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e0e10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="PODM Snap">
 <title>PODM Snap ถ่ายคู่กับอวาตาร์</title>
 <style>
 @font-face{font-family:"Outfit";font-weight:400;font-display:swap;src:url(https://podm.club/snap/fonts/outfit-latin-400-normal.woff2) format("woff2")}
@@ -13,8 +20,9 @@
 @font-face{font-family:"Noto Sans Thai";font-weight:600;font-display:swap;src:url(https://podm.club/snap/fonts/noto-sans-thai-thai-600-normal.woff2) format("woff2")}
 @font-face{font-family:"Noto Sans Thai";font-weight:700;font-display:swap;src:url(https://podm.club/snap/fonts/noto-sans-thai-thai-700-normal.woff2) format("woff2")}
 :root{--bg:#0e0e10;--ink:#f6efe6;--mute:#b9ada0;--acc:#e3a15f;--acc2:#c98443;--glass:rgba(20,18,17,.62);--edge:rgba(255,255,255,.14)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;touch-action:manipulation}
 body{background:radial-gradient(120% 90% at 70% 100%,#2a1d12 0,#121113 46%,#0e0e10 100%) fixed;color:var(--ink);font:400 16px/1.5 "Outfit","Noto Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:active{transform:scale(.95)}
@@ -201,6 +209,6 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
 <input type="file" id="fPick" accept="image/*" hidden>
 <noscript>กรุณาเปิด JavaScript เพื่อใช้กล้อง PODM</noscript>
 <script>window.PODM_ASSETS="https://podm.club/snap/img/";</script>
-<script type="module" src="snap.js?v=64"></script>
+<script type="module" src="snap.js?v=65"></script>
 </body>
 </html>
