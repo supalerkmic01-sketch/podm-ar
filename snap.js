@@ -54,7 +54,8 @@ function matchLight(src) { try { lx.drawImage(src, 0, 0, 8, 8); const d = lx.get
 // ---- stats card (the "สถิติวิ่ง" tab): place, distance, time, pace, heart rate, route mark and logo over the lower part of the photo ----
 const two = (n) => String(n).padStart(2, '0');
 const ST = { place: 'สวนเบญจกิติ', km: 10.2, sec: 3600, hr: 142, mine: false };
-try { const o = JSON.parse(localStorage.getItem('podm-snap-stats2') || 'null'); if (o && o.km > 0) Object.assign(ST, o, { mine: true }); } catch {}
+// The numbers are not typed in by hand: they are the run's own figures. The app that opens this page passes them in the address (?km=5.02&t=28:41&hr=150&place=…); without them the sample run is shown.
+try { const q = new URLSearchParams(location.search), km = parseFloat(q.get('km')); if (km > 0) { ST.km = Math.min(999, km); ST.sec = 0; ST.hr = 0; ST.place = (q.get('place') || '').slice(0, 40); ST.mine = true; ST.t = q.get('t') || ''; ST.hr = parseInt(q.get('hr')) || 0; } } catch {}
 const fmtTime = (t) => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), ss = Math.round(t % 60); return h ? `${h}:${two(m)}:${two(ss)}` : `${m}:${two(ss)}`; };
 const fmtPace = (sec, km) => { if (!(sec > 0 && km > 0)) return ''; const p = Math.round(sec / km); return `${Math.floor(p / 60)}'${two(p % 60)}"`; };
 const parseTime = (v) => { const a = String(v).trim().split(/[:.\s]+/).filter(Boolean).map((n) => parseInt(n) || 0); if (!a.length) return 0; while (a.length < 3) a.unshift(0); return a[0] * 3600 + a[1] * 60 + a[2]; };
@@ -117,13 +118,7 @@ $('bShot').onclick = async () => { if (S.busy || !ready()) return; S.busy = true
 $('bNew').onclick = () => { S.review = false; S.ai = null; S.aiOn = false; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; if (S.wasLive) openCam(); };
 
 // ---- review: tabs, save, share ----
-function tab(st) { S.stats = st; $('tPhoto').setAttribute('aria-selected', !st); $('tStats').setAttribute('aria-selected', st); $('bEdit').hidden = !st; $('bEditT').textContent = ST.mine ? 'แก้ไขสถิติ' : 'แก้ไขสถิติตัวอย่าง'; if (st) logo(); dirty = true; }
-$('tPhoto').onclick = () => tab(false); $('tStats').onclick = () => tab(true);
-const paceLine = () => { const p = fmtPace(parseTime($('sTime').value), parseFloat($('sKm').value)); $('sPace').textContent = p ? `เพซเฉลี่ย ${p} ต่อกม.` : ''; };
-$('bEdit').onclick = () => { $('sPlace').value = ST.place; $('sKm').value = ST.km; $('sTime').value = fmtTime(ST.sec); $('sHr').value = ST.hr || ''; paceLine(); const d = $('dlg'); d.showModal ? d.showModal() : d.setAttribute('open', ''); };
-$('sKm').addEventListener('input', paceLine); $('sTime').addEventListener('input', paceLine);
-$('dlg').addEventListener('close', () => { if ($('dlg').returnValue !== 'ok') return; const km = parseFloat(String($('sKm').value).replace(',', '.')); if (!(km > 0)) { msg('ใส่ระยะทางเป็นตัวเลขมากกว่า 0'); return; }
-  ST.place = $('sPlace').value.trim(); ST.km = Math.min(999, km); ST.sec = parseTime($('sTime').value); ST.hr = parseInt($('sHr').value) || 0; ST.mine = true; try { localStorage.setItem('podm-snap-stats2', JSON.stringify({ place: ST.place, km: ST.km, sec: ST.sec, hr: ST.hr })); } catch {} tab(true); });
+if (ST.t) ST.sec = parseTime(ST.t);
 const outBlob = () => { const c = mk(), x = c.getContext('2d'); x.drawImage(S.ai && S.aiOn ? S.ai : shotC, 0, 0); drawStats(x); return new Promise((r) => c.toBlob(r, 'image/jpeg', .93)); };
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 $('bSave').onclick = async () => { const b = await outBlob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'PODM-Snap.jpg'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -133,7 +128,7 @@ $('bShare').onclick = async () => { const b = await outBlob(), f = new File([b],
   try { const c = mk(), x = c.getContext('2d'); x.drawImage(await createImageBitmap(b), 0, 0); const png = await new Promise((r) => c.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); msg('คัดลอกรูปแล้ว วางในแชตหรือโพสต์ที่ต้องการได้เลย'); } catch { msg('เบราว์เซอร์นี้แชร์ไม่ได้ ใช้ปุ่มบันทึกรูปแทน'); } };
 
 // ---- UI state ----
-function ui() { document.body.classList.toggle('review', S.review); $('uiTop').hidden = $('uiBot').hidden = $('bTimer').hidden = S.review; $('panel').hidden = !S.review; $('looks').hidden = S.review; $('bFace').hidden = S.review; if (S.review) { tab(true); closeMenus(); }
+function ui() { document.body.classList.toggle('review', S.review); $('uiTop').hidden = $('uiBot').hidden = $('bTimer').hidden = S.review; $('panel').hidden = !S.review; $('looks').hidden = S.review; $('bFace').hidden = S.review; if (S.review) { S.stats = true; logo(); closeMenus(); }
   $('bFlip').hidden = S.src !== 'live'; $('bCamT').textContent = S.src === 'live' ? 'ปิดกล้อง' : 'เปิดกล้อง'; $('src').textContent = S.src === 'live' ? 'กล้องของคุณ' : S.src === 'still' ? 'รูปจากเครื่อง' : 'ภาพตัวอย่าง'; $('bSide').hidden = S.solo; }
 ui();
 

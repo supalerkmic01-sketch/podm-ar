@@ -133,11 +133,11 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
   #app{padding:0;gap:0}
   #stage{height:100dvh;width:100vw;aspect-ratio:auto;border-radius:0;box-shadow:none}
   body.review #app{flex-direction:column;align-items:stretch;justify-content:flex-start}
-  body.review #stage{height:44dvh;background:#0e0e10}
+  body.review #stage{height:66dvh;background:#0e0e10}
   #looks{position:fixed;left:0;right:0;bottom:0;z-index:8;width:auto;max-height:70dvh;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;background:#141316f5;border-top:1px solid var(--edge);transform:translateY(105%);transition:transform .25s}
   body.looks #looks{transform:none}
   #bLookDone{display:flex}
-  #panel{width:auto;height:56dvh;overflow:auto;padding:16px 16px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;background:#141316;border-top:1px solid var(--edge);align-content:start}
+  #panel{width:auto;height:34dvh;overflow:auto;padding:16px 16px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;background:#141316;border-top:1px solid var(--edge);align-content:start}
 }
 </style>
 </head>
@@ -184,23 +184,11 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
   </div>
   <div id="panel" hidden>
     <div class="row" style="justify-content:space-between"><h2>รูปของคุณ</h2><span class="row"><button class="pill" id="bNew" style="background:none;border-color:transparent;padding:8px 6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>ถ่ายใหม่</button><a class="pill" id="bDone" href="https://podm.club/" aria-label="เสร็จสิ้น กลับหน้าหลัก PODM" style="color:var(--acc);text-decoration:none">เสร็จสิ้น</a></span></div>
-    <div class="tabs" role="tablist"><button role="tab" id="tPhoto" aria-selected="true">ภาพถ่าย</button><button role="tab" id="tStats" aria-selected="false">สถิติวิ่ง</button></div>
-    <button class="pill" id="bEdit" hidden style="justify-self:center;background:none;border-color:transparent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/></svg><span id="bEditT">แก้ไขสถิติตัวอย่าง</span></button>
     <div class="acts"><button class="big" id="bSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึกรูป</button><button class="rnd" id="bShare" aria-label="แชร์รูป"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button></div>
     <p id="msg">บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล</p>
     <p class="muted" style="text-align:center">รูปประกอบขึ้นในเครื่องของคุณ ไม่ถูกส่งไปที่เซิร์ฟเวอร์ · <a href="privacy.html" style="color:inherit">นโยบายความเป็นส่วนตัว</a></p>
   </div>
 </div>
-<dialog id="dlg">
-  <form method="dialog" id="fStats">
-    <div class="row" style="justify-content:space-between"><h2>สถิติวิ่ง</h2><button class="rnd" value="x" aria-label="ปิด" style="background:none;border:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <label class="f">สถานที่วิ่ง<input type="text" id="sPlace" maxlength="40" placeholder="ชื่อสวนหรือเส้นทาง"></label>
-    <div class="g2" style="grid-template-columns:1fr 1fr"><label class="f">ระยะทาง (กม.)<input type="text" id="sKm" inputmode="decimal" placeholder="10.2"></label><label class="f">เวลา (ชม. นาที วินาที)<input type="text" id="sTime" inputmode="numeric" placeholder="1:00:00"></label></div>
-    <label class="f">อัตราการเต้นหัวใจ (ถ้ามี)<input type="text" id="sHr" inputmode="numeric" placeholder="ครั้งต่อนาที"></label>
-    <p class="muted" id="sPace"></p>
-    <button class="big" id="bUse" value="ok">ใช้สถิตินี้</button>
-  </form>
-</dialog>
 <dialog id="demo" aria-label="ตัวอย่างการถ่ายรูปคู่กับอวาตาร์">
   <div class="ar" id="ar">
     <img class="bg" src="https://podm.club/img/ar-bg.webp" alt="ตัวอย่างรูปเซลฟี่หลังวิ่ง">
@@ -219,6 +207,6 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
 <input type="file" id="fPick" accept="image/*" hidden>
 <noscript>กรุณาเปิด JavaScript เพื่อใช้กล้อง PODM</noscript>
 <script>window.PODM_ASSETS="https://podm.club/snap/img/";</script>
-<script type="module" src="snap.js?v=55"></script>
+<script type="module" src="snap.js?v=56"></script>
 </body>
 </html>
