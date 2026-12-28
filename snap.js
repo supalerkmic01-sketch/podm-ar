@@ -32,7 +32,7 @@ function drawAvatar(x) { const a = avatar(); if (a.ok) lastAv = a.im; const im =
   tintX.globalCompositeOperation = 'copy'; tintX.drawImage(im, 0, 0, 1020, 1468); // a little of the scene's light on the figure: darker and tinted at night, untouched in daylight
   const k = Math.max(0, Math.min(.34, .46 - .62 * LIGHT.l)); if (k > .01) { tintX.globalCompositeOperation = 'source-atop'; tintX.fillStyle = `rgba(${Math.round(60 * LIGHT.r)},${Math.round(56 * LIGHT.g)},${Math.round(70 * LIGHT.b)},${k})`; tintX.fillRect(0, 0, 1020, 1468); }
   x.drawImage(tintC, dx, dy, dw, dh); return true; }
-const ready = () => !!lastAv || avatar().ok;
+const ready = () => { const a = avatar(); if (a.ok) lastAv = a.im; return a.ok; };
 
 // ---- backgrounds ----
 const sampleC = (() => { // shown only if the sample photos cannot be loaded
@@ -78,46 +78,77 @@ function drawStats(x) { if (!S.stats) return; const F = '"Outfit","Noto Sans Tha
 
 // ---- drawing ----
 const shotC = mk(), chC = mk(), bgC = mk();
+// ---- the timeline of a shot ----
+//  aim    "วางหน้าในกรอบขาว": white corners show where you go, orange corners where the avatar will stand (it is not there yet)
+//  fit    "พอดีแล้ว · ค้างไว้": your face is inside the corners; they turn orange; hold for a moment
+//  summon "กำลังเรียกตัวละคร": your corners go, sparkles gather in the avatar's place
+//  then the picture is taken: the avatar stands there and the run's numbers are on it
+const PH = { p: 'aim', fitT: 0, t0: 0, detT: 0, face: null };
+const ACC = '#e3a15f', CREAM = '#fbf6ee', F0 = '"Outfit","Noto Sans Thai",system-ui,sans-serif';
+const boxMe = () => { const l = S.side === 'left'; return { x: (l ? .504 : .08) * W, y: .242 * H, w: .416 * W, h: .318 * H }; };
+const boxAv = () => { const L = lay(); return S.solo ? { x: .22 * W, y: .3 * H, w: .56 * W, h: .44 * H } : { x: (S.side === 'left' ? .043 : .463) * W, y: .4 * H, w: .494 * W, h: .36 * H }; };
+function corners(x, b, col) { const l = 54, r = 22; x.save(); x.strokeStyle = col; x.lineWidth = 9; x.lineCap = 'round'; x.lineJoin = 'round'; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 8;
+  for (const [cx, cy, sx, sy] of [[b.x, b.y, 1, 1], [b.x + b.w, b.y, -1, 1], [b.x, b.y + b.h, 1, -1], [b.x + b.w, b.y + b.h, -1, -1]]) { x.beginPath(); x.moveTo(cx, cy + sy * l); x.lineTo(cx, cy + sy * r); x.quadraticCurveTo(cx, cy, cx + sx * r, cy); x.lineTo(cx + sx * l, cy); x.stroke(); } x.restore(); }
+function tag(x, b, txt, bg, fg) { x.save(); x.font = `600 31px ${F0}`; const tw = x.measureText(txt).width + 52, cx = b.x + b.w * .5, lx = Math.max(16, Math.min(W - tw - 16, cx - tw / 2)), ly = b.y - 128; x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 10; x.fillStyle = bg;
+  x.beginPath(); x.roundRect ? x.roundRect(lx, ly, tw, 62, 31) : x.rect(lx, ly, tw, 62); x.fill(); x.beginPath(); x.roundRect ? x.roundRect(cx - 26, b.y - 40, 52, 20, 10) : x.rect(cx - 26, b.y - 40, 52, 20); x.fill();
+  x.shadowBlur = 0; x.fillStyle = fg; x.textBaseline = 'middle'; x.fillText(txt, lx + 26, ly + 32); x.restore(); }
+function sparkles(x, b, t) { const cx = b.x + b.w / 2, cy = b.y + b.h * .52, R = Math.min(b.w, b.h) * .36, k = Math.min(1, t / 1200); x.save();
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + t / 520 * (i % 2 ? 1 : -1.3), rr = R * (1 - .55 * k) * (i % 3 ? 1 : .62), px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr * .8, al = .35 + .5 * Math.abs(Math.sin(t / 170 + i));
+    const g = x.createRadialGradient(px, py, 0, px, py, 26); g.addColorStop(0, `rgba(255,214,170,${al})`); g.addColorStop(1, 'rgba(255,214,170,0)'); x.fillStyle = g; x.fillRect(px - 26, py - 26, 52, 52); } x.restore(); }
+function chip() { const e = $('chip'); const t = S.review ? '' : PH.p === 'summon' ? 'กำลังเรียกตัวละคร' : S.solo ? 'กดปุ่มขาวเพื่อเรียกตัวละคร' : PH.p === 'fit' ? 'พอดีแล้ว · ค้างไว้' : 'วางหน้าในกรอบขาว'; if (e.textContent !== t) e.textContent = t; e.hidden = !t; }
 function paint() {
-  if (S.review) { ctx.drawImage(S.ai && S.aiOn ? S.ai : shotC, 0, 0); drawStats(ctx); return; }
-  drawBg(ctx); if (ready()) { drawShadow(ctx); drawAvatar(ctx); }
-  if (S.src === 'live' && !S.solo) guide(ctx);
+  if (S.review) { ctx.drawImage(shotC, 0, 0); drawStats(ctx); return; }
+  drawBg(ctx); avatar(); const now = performance.now(), av = boxAv();
+  if (PH.p === 'summon') { corners(ctx, av, ACC); tag(ctx, av, 'ตำแหน่งอวาตาร์', ACC, '#1d1208'); sparkles(ctx, av, now - PH.t0); return; }
+  if (!S.solo) { const me = boxMe(); corners(ctx, me, PH.p === 'fit' ? ACC : CREAM); tag(ctx, me, 'ตำแหน่งของคุณ', CREAM, '#1d1208'); }
+  corners(ctx, av, ACC); tag(ctx, av, 'ตำแหน่งอวาตาร์', ACC, '#1d1208');
 }
-function guide(x) { const gx = (S.side === 'left' ? .504 : .08) * W, gy = .242 * H, gw = .416 * W, gh = .318 * H, l = 46, t = 8; x.save(); x.fillStyle = '#f6e6d2'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 10;
-  for (const [cx, cy, sx, sy] of [[gx, gy, 1, 1], [gx + gw, gy, -1, 1], [gx, gy + gh, 1, -1], [gx + gw, gy + gh, -1, -1]]) { x.fillRect(cx, cy, sx * l, sy * t); x.fillRect(cx, cy, sx * t, sy * l); }
-  const F = '"Outfit","Noto Sans Thai",system-ui,sans-serif', txt = 'ตำแหน่งของคุณ'; x.font = `600 30px ${F}`; const tw = x.measureText(txt).width + 44, lx = gx + gw * .5 - tw / 2, ly = gy - 62; x.shadowBlur = 0; x.fillStyle = '#fff'; x.beginPath(); x.roundRect ? x.roundRect(lx, ly, tw, 46, 23) : x.rect(lx, ly, tw, 46); x.fill(); x.fillStyle = '#1d1208'; x.textBaseline = 'middle'; x.fillText(txt, lx + 22, ly + 24); x.restore(); }
+// the face finder (on this device). Where it cannot load, the white button does the same job.
+let FD = null;
+(async () => { try { const v = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'), fs = await v.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'), model = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+    const make = (d) => v.FaceDetector.createFromOptions(fs, { baseOptions: { modelAssetPath: model, delegate: d }, runningMode: 'IMAGE', minDetectionConfidence: .5 });
+    try { FD = await make('GPU'); } catch { FD = await make('CPU'); } } catch { FD = null; } })();
+const detC = mk(270, 480), detX = detC.getContext('2d', { willReadFrequently: true });
+function faceFits() { if (!FD) return false; try { detX.setTransform(270 / W, 0, 0, 480 / H, 0, 0); drawBg(detX); detX.setTransform(1, 0, 0, 1, 0, 0);
+    const r = FD.detect(detC), b = boxMe(), k = W / 270; PH.face = null;
+    for (const d of (r && r.detections) || []) { const o = d.boundingBox; if (!o) continue; const fx = (o.originX + o.width / 2) * k, fy = (o.originY + o.height / 2) * k, fw = o.width * k; PH.face = { x: fx, y: fy, w: fw };
+      if (fx > b.x + b.w * .12 && fx < b.x + b.w * .88 && fy > b.y + b.h * .1 && fy < b.y + b.h * .9 && fw > b.w * .34 && fw < b.w * 1.25) return true; } } catch {} return false; }
+function aimStep(now) { if (S.review || S.busy || S.solo || PH.p === 'summon' || S.src !== 'live' || !FD || now - PH.detT < 170) return; PH.detT = now;
+  if (faceFits()) { if (PH.p !== 'fit') { PH.p = 'fit'; PH.fitT = now; } else if (now - PH.fitT > 1100) summon(); } else if (PH.p === 'fit') PH.p = 'aim'; chip(); }
 let last = 0;
-function loop(t) { requestAnimationFrame(loop); if (document.hidden) return;
-  if (S.src === 'live' && !S.review) { if (t - last < 30) return; last = t; if (t - lightT > 450 && cam.videoWidth) { lightT = t; matchLight(cam); } paint(); return; }
-  if (dirty) { dirty = false; if (!S.review) matchLight(S.src === 'still' && S.still ? S.still : sampleIm() || sampleC); paint(); } }
+function loop(t) { requestAnimationFrame(loop); if (document.hidden) return; const now = performance.now();
+  if (!S.review && (S.src === 'live' || PH.p === 'summon')) { if (t - last < 30) return; last = t; if (S.src === 'live' && t - lightT > 450 && cam.videoWidth) { lightT = t; matchLight(cam); } aimStep(now); paint(); return; }
+  if (dirty) { dirty = false; if (!S.review) matchLight(S.src === 'still' && S.still ? S.still : sampleIm() || sampleC); chip(); paint(); } }
 requestAnimationFrame(loop);
 
 // ---- camera ----
 async function openCam() {
   try { stopCam(); const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: S.facing, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-    S.stream = st; cam.srcObject = st; await cam.play(); S.src = 'live'; S.still = null; ui(); hint(S.solo ? 'กดปุ่มขาวเพื่อถ่าย' : 'วางหน้าในกรอบขาว แล้วกดปุ่มขาว');
+    S.stream = st; cam.srcObject = st; await cam.play(); S.src = 'live'; S.still = null; PH.p = 'aim'; ui(); hint(S.solo ? '' : 'ค้างหน้าไว้ในกรอบ แล้วระบบจะถ่ายให้เอง หรือกดปุ่มขาว');
   } catch { S.src = S.still ? 'still' : 'sample'; ui(); hint('เปิดกล้องไม่ได้ อนุญาตกล้องแล้วกด เปิดกล้อง อีกครั้ง หรือกดปุ่มขาวลองถ่ายกับภาพตัวอย่าง'); }
   dirty = true; }
 function stopCam() { if (S.stream) { for (const t of S.stream.getTracks()) t.stop(); S.stream = null; cam.srcObject = null; } }
-$('bCam').onclick = () => { if (S.src === 'live') { stopCam(); S.src = 'sample'; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; } else openCam(); };
+$('bCam').onclick = () => { if (S.src === 'live') { stopCam(); S.src = 'sample'; ui(); hint('กดปุ่มขาวเพื่อลองถ่ายกับภาพตัวอย่าง'); dirty = true; } else openCam(); };
 $('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; openCam(); };
 $('bPick').onclick = () => $('fPick').click();
 $('fPick').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { let im; try { im = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch { im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(f); }); }
-    stopCam(); S.still = im; S.src = 'still'; ui(); hint('กดปุ่มขาวเพื่อถ่ายกับรูปนี้'); dirty = true; } catch { hint('เปิดรูปนี้ไม่ได้ ลองรูปอื่น'); } };
+    stopCam(); S.still = im; S.src = 'still'; ui(); hint('กดปุ่มขาวเพื่อเรียกตัวละครมาในรูปนี้'); dirty = true; } catch { hint('เปิดรูปนี้ไม่ได้ ลองรูปอื่น'); } };
 $('bTimer').onclick = () => { S.timer = !S.timer; $('bTimer').classList.toggle('on', S.timer); $('bTimer').setAttribute('aria-pressed', S.timer); };
 for (const [id, solo] of [['mDuo', false], ['mSolo', true]]) $(id).onclick = () => { S.solo = solo; $('mDuo').setAttribute('aria-pressed', !solo); $('mSolo').setAttribute('aria-pressed', solo); ui(); dirty = true; };
 
 // ---- the shot ----
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-$('bShot').onclick = async () => { if (S.busy || !ready()) return; S.busy = true; closeMenus();
-  if (S.timer) { const c = $('count'); c.hidden = false; for (let i = 3; i > 0; i--) { c.textContent = i; await wait(1000); } c.hidden = true; }
+async function summon() { if (S.busy || S.review || !ready()) return; S.busy = true; closeMenus(); PH.p = 'summon'; PH.t0 = performance.now(); chip(); await wait(1350); if (PH.p !== 'summon') { S.busy = false; return; }
   const bx = bgC.getContext('2d'); drawBg(bx); matchLight(bgC);
   const cx = chC.getContext('2d'); cx.clearRect(0, 0, W, H); drawAvatar(cx);
   const sx = shotC.getContext('2d'); sx.drawImage(bgC, 0, 0); drawShadow(sx); sx.drawImage(chC, 0, 0);
   const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = .9; requestAnimationFrame(() => { fl.style.transition = ''; fl.style.opacity = 0; });
-  S.wasLive = S.src === 'live'; S.review = true; S.ai = null; S.aiOn = false; S.busy = false; stopCam(); if (S.src === 'live') S.src = 'sample'; ui(); msg('บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล'); dirty = true; };
-$('bNew').onclick = () => { S.review = false; S.ai = null; S.aiOn = false; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; if (S.wasLive || AUTO_CAM) openCam(); };
+  S.wasLive = S.src === 'live'; S.review = true; S.busy = false; PH.p = 'aim'; stopCam(); if (S.src === 'live') S.src = 'sample'; ui(); chip(); msg('บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล'); dirty = true; }
+$('bShot').onclick = async () => { if (S.busy || S.review || !ready() || PH.cd) return; closeMenus();
+  if (S.timer) { PH.cd = true; const c = $('count'); c.hidden = false; for (let i = 3; i > 0; i--) { c.textContent = i; await wait(1000); } c.hidden = true; PH.cd = false; }
+  summon(); };
+$('bNew').onclick = () => { S.review = false; PH.p = 'aim'; ui(); hint(''); dirty = true; if (S.wasLive || AUTO_CAM) openCam(); };
 
 // ---- review: tabs, save, share ----
 if (ST.t) ST.sec = parseTime(ST.t);
@@ -137,7 +168,7 @@ ui();
 // ---- menus: sample photo, expression, look ----
 function closeMenus() { $('mnSample').hidden = $('mnFace').hidden = true; }
 function menu(el, rows, cur, pick) { el.textContent = ''; rows.forEach((r, i) => { const b = document.createElement('button'); b.setAttribute('aria-pressed', i === cur); if (r[1]) { const t = new Image(); t.src = r[1]; t.alt = ''; b.appendChild(t); } b.appendChild(document.createTextNode(r[0])); b.onclick = () => { pick(i); closeMenus(); }; el.appendChild(b); }); }
-$('bSample').onclick = () => { const open = $('mnSample').hidden; closeMenus(); if (!open) return; menu($('mnSample'), SAMPLES.map(([n, f]) => [n, `${BASE}thumb-${f}.webp`]), S.src === 'sample' ? S.sample : -1, (i) => { stopCam(); S.sample = i; S.src = 'sample'; S.still = null; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; }); { const b = document.createElement('button'); b.textContent = 'ดูตัวอย่าง AR'; b.onclick = () => { closeMenus(); demoOpen(); }; $('mnSample').appendChild(b); } $('mnSample').hidden = false; };
+$('bSample').onclick = () => { const open = $('mnSample').hidden; closeMenus(); if (!open) return; menu($('mnSample'), SAMPLES.map(([n, f]) => [n, `${BASE}thumb-${f}.webp`]), S.src === 'sample' ? S.sample : -1, (i) => { stopCam(); S.sample = i; S.src = 'sample'; S.still = null; ui(); hint('กดปุ่มขาวเพื่อลองถ่ายกับภาพตัวอย่าง'); dirty = true; }); { const b = document.createElement('button'); b.textContent = 'ดูตัวอย่าง AR'; b.onclick = () => { closeMenus(); demoOpen(); }; $('mnSample').appendChild(b); } $('mnSample').hidden = false; };
 $('bFace').onclick = () => { const open = $('mnFace').hidden; closeMenus(); if (!open) return; menu($('mnFace'), EXPRS.map((n) => [n]), S.expr, (i) => { S.expr = i; keep(); dirty = true; }); $('mnFace').hidden = false; };
 $('bSide').onclick = () => { S.side = S.side === 'right' ? 'left' : 'right'; keep(); dirty = true; };
 
@@ -152,4 +183,4 @@ if (/[?&]demo=1/.test(location.search)) demoOpen();
 // Ready to shoot on arrival: the camera opens by itself (the browser asks for permission the first time). ?cam=0 keeps the sample photo.
 const AUTO_CAM = !/[?&]cam=0/.test(location.search) && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 if (AUTO_CAM && !$('demo').open) openCam();
-window.__snap = { S, lay, get model() { return ready(); }, shotC, chC };
+window.__snap = { S, PH, lay, get fd() { return !!FD; }, set fd(v) { FD = v; }, faceFits, summon, get model() { return ready(); }, shotC, chC };

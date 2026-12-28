@@ -67,6 +67,7 @@ input[type=text],input[type=number]{width:100%;min-height:44px;border-radius:12p
 #bSample{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ink);padding:4px 0 4px 20px}
 #bSample svg{width:14px;height:14px}
 #bFace{position:absolute;left:14px;top:78px;min-height:42px}
+#chip{position:absolute;left:50%;top:132px;transform:translateX(-50%);padding:9px 18px;border-radius:99px;background:#2a211be6;font-weight:600;font-size:15px;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px #0005}
 .menu{position:absolute;z-index:5;display:grid;gap:4px;padding:8px;border-radius:18px;background:rgba(20,18,17,.9);border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .menu button{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 14px;border-radius:12px;font-weight:600;font-size:14px;text-align:left}
 .menu button[aria-pressed=true]{background:var(--acc);color:#1d1208}
@@ -157,11 +158,12 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
       </div>
     </div>
     <button class="pill" id="bFace" aria-haspopup="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 10.5c.6-.7 1.4-.7 2 0M14 10.5c.6-.7 1.4-.7 2 0M8.5 14.5c2 1.8 5 1.8 7 0"/></svg>สีหน้า</button>
+    <div id="chip" hidden></div>
     <div class="menu" id="mnSample" hidden></div>
     <div class="menu" id="mnFace" hidden></div>
     <button class="rnd" id="bTimer" aria-label="ตั้งเวลาถ่ายรูป" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="14" r="7"/><path d="M12 14V10M9 3h6M12 3v4"/></svg></button>
     <div class="bot" id="uiBot">
-      <p id="hint">กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง</p>
+      <p id="hint"></p>
       <div class="seg" role="group" aria-label="โหมด">
         <button id="mDuo" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:6px"><path d="M10 3l1.8 4.7L16.5 9.5l-4.7 1.8L10 16l-1.8-4.7L3.5 9.5l4.7-1.8zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>คู่กับอวาตาร์</button>
         <button id="mSolo" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:6px"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.200 2 7 6"/></svg>ตัวคนเดียว</button>
@@ -200,6 +202,6 @@ dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
 <input type="file" id="fPick" accept="image/*" hidden>
 <noscript>กรุณาเปิด JavaScript เพื่อใช้กล้อง PODM</noscript>
 <script>window.PODM_ASSETS="https://podm.club/snap/img/";</script>
-<script type="module" src="snap.js?v=58"></script>
+<script type="module" src="snap.js?v=59"></script>
 </body>
 </html>
