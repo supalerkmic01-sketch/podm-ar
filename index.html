@@ -90,6 +90,11 @@ input[type=text],input[type=number]{width:100%;min-height:44px;border-radius:12p
 .lookrow{display:flex;justify-content:space-between;align-items:center;font-size:14px}
 #bRand{display:inline-flex;gap:8px;align-items:center;color:var(--acc);font-weight:600}
 #bLookDone{display:none}
+dialog{border:1px solid var(--edge);border-radius:22px;background:#161518;color:var(--ink);padding:18px;width:min(92vw,380px)}
+dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(3px)}
+#fStats{display:grid;gap:12px}
+#fStats h2{margin:0;font-weight:700;font-size:22px;display:flex;align-items:center;gap:10px}
+#fStats h2:before{content:"";width:22px;height:17px;background:repeating-linear-gradient(110deg,var(--acc) 0 5px,#0000 5px 9px)}
 [hidden]{display:none!important}
 @media (max-width:820px){
   #app{padding:0;gap:0}
@@ -145,24 +150,29 @@ input[type=text],input[type=number]{width:100%;min-height:44px;border-radius:12p
     <button class="big" id="bLookDone">ถ่ายด้วยลุคนี้</button>
   </div>
   <div id="panel" hidden>
-    <div class="row" style="justify-content:space-between"><h2>รูปของคุณ</h2><button class="pill" id="bNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>ถ่ายใหม่</button></div>
+    <div class="row" style="justify-content:space-between"><h2>รูปของคุณ</h2><span class="row"><button class="pill" id="bNew" style="background:none;border-color:transparent;padding:8px 6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>ถ่ายใหม่</button><a class="pill" id="bDone" href="https://podm.club/" aria-label="เสร็จสิ้น กลับหน้าหลัก PODM" style="color:var(--acc);text-decoration:none">เสร็จสิ้น</a></span></div>
     <div class="tabs" role="tablist"><button role="tab" id="tPhoto" aria-selected="true">ภาพถ่าย</button><button role="tab" id="tStats" aria-selected="false">สถิติวิ่ง</button></div>
-    <div id="pStats" hidden style="display:grid;gap:10px">
-      <label class="chk"><input type="checkbox" id="sOn"> ใส่สถิติวิ่งลงในรูป</label>
-      <label class="f">สถานที่วิ่ง<input type="text" id="sPlace" maxlength="40" placeholder="สวนเบญจกิติ"></label>
-      <div class="g2"><label class="f">ระยะทาง (กม.)<input type="number" id="sKm" inputmode="decimal" min="0" step="0.01" placeholder="5.02"></label><label class="f">ชีพจร (ไม่ใส่ก็ได้)<input type="number" id="sHr" inputmode="numeric" min="0" placeholder="142"></label></div>
-      <div class="g3"><label class="f">ชั่วโมง<input type="number" id="sH" inputmode="numeric" min="0" placeholder="0"></label><label class="f">นาที<input type="number" id="sM" inputmode="numeric" min="0" max="59" placeholder="28"></label><label class="f">วินาที<input type="number" id="sS" inputmode="numeric" min="0" max="59" placeholder="41"></label></div>
-    </div>
-    <div class="acts"><button class="big" id="bSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึกรูป</button><button class="rnd" id="bShare" aria-label="แชร์"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button></div>
+    <button class="pill" id="bEdit" hidden style="justify-self:center;background:none;border-color:transparent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/></svg><span id="bEditT">แก้ไขสถิติตัวอย่าง</span></button>
+    <div class="acts"><button class="big" id="bSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึกรูป</button><button class="rnd" id="bShare" aria-label="แชร์รูป"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button></div>
     <button class="big ghost" id="bAI">✨ แต่งอวาตาร์ด้วย AI</button>
     <div id="login" hidden><p class="muted" style="text-align:center">ลงชื่อเข้าใช้ด้วย Google เพื่อใช้ AI (บัญชีละ 5 รูปต่อวัน)</p><div id="gBtn" style="color-scheme:light"></div></div>
     <p id="msg">บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล</p>
     <p class="muted" style="text-align:center">รูปประกอบขึ้นในเครื่องของคุณ จะถูกส่งออกไปเฉพาะตอนกด “แต่งอวาตาร์ด้วย AI” · <a href="privacy.html" style="color:inherit">นโยบายความเป็นส่วนตัว</a></p>
   </div>
 </div>
+<dialog id="dlg">
+  <form method="dialog" id="fStats">
+    <div class="row" style="justify-content:space-between"><h2>สถิติวิ่ง</h2><button class="rnd" value="x" aria-label="ปิด" style="background:none;border:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <label class="f">สถานที่วิ่ง<input type="text" id="sPlace" maxlength="40" placeholder="ชื่อสวนหรือเส้นทาง"></label>
+    <div class="g2" style="grid-template-columns:1fr 1fr"><label class="f">ระยะทาง (กม.)<input type="text" id="sKm" inputmode="decimal" placeholder="10.2"></label><label class="f">เวลา (ชม. นาที วินาที)<input type="text" id="sTime" inputmode="numeric" placeholder="1:00:00"></label></div>
+    <label class="f">อัตราการเต้นหัวใจ (ถ้ามี)<input type="text" id="sHr" inputmode="numeric" placeholder="ครั้งต่อนาที"></label>
+    <p class="muted" id="sPace"></p>
+    <button class="big" id="bUse" value="ok">ใช้สถิตินี้</button>
+  </form>
+</dialog>
 <input type="file" id="fPick" accept="image/*" hidden>
 <noscript>กรุณาเปิด JavaScript เพื่อใช้กล้อง PODM</noscript>
 <script>window.PODM_ASSETS="https://podm.club/snap/img/";window.PODM_GID="565540081462-m0ts1qip2sqr5elsl1iqpv31qe6q4444.apps.googleusercontent.com";window.PODM_AI="https://podm-ai.supalerkmic01.workers.dev";</script>
-<script type="module" src="snap.js?v=52"></script>
+<script type="module" src="snap.js?v=53"></script>
 </body>
 </html>

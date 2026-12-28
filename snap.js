@@ -51,19 +51,27 @@ const lc = mk(8, 8), lx = lc.getContext('2d', { willReadFrequently: true }); let
 function matchLight(src) { try { lx.drawImage(src, 0, 0, 8, 8); const d = lx.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
     const n = d.length / 4 * 255; r /= n; g /= n; b /= n; const m = Math.max(r, g, b, .001); LIGHT.l = .3 * r + .59 * g + .11 * b; LIGHT.r = r / m; LIGHT.g = g / m; LIGHT.b = b / m; } catch {} }
 
-// ---- stats card ----
+// ---- stats card (the "สถิติวิ่ง" tab): place, distance, time, pace, heart rate, route mark and logo over the lower part of the photo ----
 const two = (n) => String(n).padStart(2, '0');
-function stats() { const km = parseFloat($('sKm').value) || 0, sec = (+$('sH').value || 0) * 3600 + (+$('sM').value || 0) * 60 + (+$('sS').value || 0), hr = parseInt($('sHr').value) || 0;
-  return { on: $('sOn').checked && km > 0, place: $('sPlace').value.trim(), km, sec, hr }; }
-function drawStats(x) { const s = stats(); if (!s.on) return;
-  const g = x.createLinearGradient(0, 0, 0, 620); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 620);
-  const F = '"Outfit","Noto Sans Thai",system-ui,sans-serif'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 12;
-  let y = 130; if (s.place) { x.font = `600 40px ${F}`; x.fillStyle = 'rgba(255,255,255,.86)'; x.fillText(s.place, 72, y); } y += 170;
-  x.fillStyle = '#fff'; x.font = `700 176px ${F}`; const d = s.km.toFixed(2); x.fillText(d, 66, y); const dw = x.measureText(d).width; x.font = `600 48px ${F}`; x.fillText('กม.', 66 + dw + 18, y);
-  const cells = []; if (s.sec > 0) { const h = Math.floor(s.sec / 3600), m = Math.floor(s.sec % 3600 / 60), ss = s.sec % 60; cells.push([h ? `${h}:${two(m)}:${two(ss)}` : `${m}:${two(ss)}`, 'เวลา']); const p = s.sec / s.km; cells.push([`${Math.floor(p / 60)}'${two(Math.round(p % 60) % 60)}"`, 'เพซ/กม.']); }
-  if (s.hr) cells.push([String(s.hr), 'ชีพจร']);
-  y += 96; let cx = 72; for (const [v, l] of cells) { x.font = `700 62px ${F}`; x.fillStyle = '#fff'; x.fillText(v, cx, y); const w = x.measureText(v).width; x.font = `400 32px ${F}`; x.fillStyle = 'rgba(255,255,255,.8)'; x.fillText(l, cx, y + 46); cx += Math.max(w, x.measureText(l).width) + 64; }
-  x.shadowBlur = 0; x.font = `700 34px ${F}`; x.fillStyle = '#e3a15f'; x.textAlign = 'right'; x.fillText('PODM', W - 66, 126); x.textAlign = 'left'; }
+const ST = { place: 'สวนเบญจกิติ', km: 10.2, sec: 3600, hr: 142, mine: false };
+try { const o = JSON.parse(localStorage.getItem('podm-snap-stats2') || 'null'); if (o && o.km > 0) Object.assign(ST, o, { mine: true }); } catch {}
+const fmtTime = (t) => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), ss = Math.round(t % 60); return h ? `${h}:${two(m)}:${two(ss)}` : `${m}:${two(ss)}`; };
+const fmtPace = (sec, km) => { if (!(sec > 0 && km > 0)) return ''; const p = Math.round(sec / km); return `${Math.floor(p / 60)}'${two(p % 60)}"`; };
+const parseTime = (v) => { const a = String(v).trim().split(/[:.\s]+/).filter(Boolean).map((n) => parseInt(n) || 0); if (!a.length) return 0; while (a.length < 3) a.unshift(0); return a[0] * 3600 + a[1] * 60 + a[2]; };
+const logo = () => img(BASE + 'logo_cream.png');
+function drawStats(x) { if (!S.stats) return; const F = '"Outfit","Noto Sans Thai",system-ui,sans-serif';
+  const g = x.createLinearGradient(0, 1080, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.45, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,.78)'); x.fillStyle = g; x.fillRect(0, 1080, W, H - 1080);
+  x.save(); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 10;
+  x.font = `400 44px ${F}`; x.fillStyle = 'rgba(255,255,255,.92)'; let cx = 68; if (ST.place) { x.fillText(ST.place, cx, 1332); cx += x.measureText(ST.place).width; x.fillText(' · ', cx, 1332); cx += x.measureText(' · ').width; }
+  x.font = `600 44px ${F}`; x.fillStyle = '#f0b04e'; x.fillText('Solo Run', cx, 1332);
+  x.fillStyle = '#fff'; x.font = `700 236px ${F}`; const d = String(+ST.km.toFixed(2)); x.fillText(d, 58, 1582); const dw = x.measureText(d).width; x.font = `600 46px ${F}`; x.fillText('กม.', 58 + dw + 16, 1582);
+  const cells = []; if (ST.sec > 0) { cells.push([fmtTime(ST.sec), 'เวลา']); cells.push([fmtPace(ST.sec, ST.km), 'เพซ / กม.']); } if (ST.hr > 0) cells.push([String(ST.hr), 'หัวใจ']);
+  cx = 68; cells.forEach(([v, l], i) => { x.font = `600 64px ${F}`; x.fillStyle = '#fff'; x.fillText(v, cx, 1714); const w = x.measureText(v).width; x.font = `400 36px ${F}`; x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(l, cx, 1782); const cw = Math.max(w, x.measureText(l).width);
+    if (i < cells.length - 1) { x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(cx + cw + 28, 1668, 2, 118); } cx += cw + 58; });
+  // route mark
+  x.shadowBlur = 14; x.translate(891, 1507); x.strokeStyle = '#f2b23a'; x.lineWidth = 11; x.lineJoin = 'round'; x.lineCap = 'round'; x.beginPath(); x.moveTo(-18, -92); x.bezierCurveTo(30, -112, 60, -40, 104, -18); x.bezierCurveTo(142, 2, 112, 44, 62, 52); x.bezierCurveTo(18, 60, -6, 112, -62, 96); x.bezierCurveTo(-110, 82, -92, 20, -94, -30); x.bezierCurveTo(-96, -76, -60, -76, -18, -92); x.closePath(); x.stroke();
+  x.fillStyle = '#fff3d6'; x.beginPath(); x.arc(-18, -92, 13, 0, 7); x.fill(); x.restore();
+  const lg = logo(); if (lg.ok) { const w = 222, h = w * lg.im.height / lg.im.width; x.drawImage(lg.im, 1012 - w, 1752 - h / 2, w, h); } else { x.save(); x.font = `700 52px ${F}`; x.fillStyle = '#fff'; x.textAlign = 'right'; x.fillText('PODiuM', 1012, 1770); x.restore(); } }
 
 // ---- drawing ----
 const shotC = mk(), chC = mk(), bgC = mk();
@@ -108,10 +116,13 @@ $('bShot').onclick = async () => { if (S.busy || !ready()) return; S.busy = true
 $('bNew').onclick = () => { S.review = false; S.ai = null; S.aiOn = false; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; if (S.wasLive) openCam(); };
 
 // ---- review: tabs, save, share ----
-function tab(st) { $('tPhoto').setAttribute('aria-selected', !st); $('tStats').setAttribute('aria-selected', st); $('pStats').hidden = !st; }
+function tab(st) { S.stats = st; $('tPhoto').setAttribute('aria-selected', !st); $('tStats').setAttribute('aria-selected', st); $('bEdit').hidden = !st; $('bEditT').textContent = ST.mine ? 'แก้ไขสถิติ' : 'แก้ไขสถิติตัวอย่าง'; if (st) logo(); dirty = true; }
 $('tPhoto').onclick = () => tab(false); $('tStats').onclick = () => tab(true);
-for (const id of ['sOn', 'sPlace', 'sKm', 'sHr', 'sH', 'sM', 'sS']) $(id).addEventListener('input', () => { if (id !== 'sOn' && $('sKm').value) $('sOn').checked = true; try { localStorage.setItem('podm-snap-stats', JSON.stringify(Object.fromEntries(['sPlace', 'sKm', 'sHr', 'sH', 'sM', 'sS'].map((k) => [k, $(k).value])))); } catch {} dirty = true; });
-try { const o = JSON.parse(localStorage.getItem('podm-snap-stats') || '{}'); for (const k in o) if ($(k)) $(k).value = o[k]; } catch {}
+const paceLine = () => { const p = fmtPace(parseTime($('sTime').value), parseFloat($('sKm').value)); $('sPace').textContent = p ? `เพซเฉลี่ย ${p} ต่อกม.` : ''; };
+$('bEdit').onclick = () => { $('sPlace').value = ST.place; $('sKm').value = ST.km; $('sTime').value = fmtTime(ST.sec); $('sHr').value = ST.hr || ''; paceLine(); const d = $('dlg'); d.showModal ? d.showModal() : d.setAttribute('open', ''); };
+$('sKm').addEventListener('input', paceLine); $('sTime').addEventListener('input', paceLine);
+$('dlg').addEventListener('close', () => { if ($('dlg').returnValue !== 'ok') return; const km = parseFloat(String($('sKm').value).replace(',', '.')); if (!(km > 0)) { msg('ใส่ระยะทางเป็นตัวเลขมากกว่า 0'); return; }
+  ST.place = $('sPlace').value.trim(); ST.km = Math.min(999, km); ST.sec = parseTime($('sTime').value); ST.hr = parseInt($('sHr').value) || 0; ST.mine = true; try { localStorage.setItem('podm-snap-stats2', JSON.stringify({ place: ST.place, km: ST.km, sec: ST.sec, hr: ST.hr })); } catch {} tab(true); });
 const outBlob = () => { const c = mk(), x = c.getContext('2d'); x.drawImage(S.ai && S.aiOn ? S.ai : shotC, 0, 0); drawStats(x); return new Promise((r) => c.toBlob(r, 'image/jpeg', .93)); };
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 $('bSave').onclick = async () => { const b = await outBlob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'PODM-Snap.jpg'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
