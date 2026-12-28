@@ -5,9 +5,9 @@ const $ = (id) => document.getElementById(id);
 const W = 1080, H = 1920;
 const view = $('view'), ctx = view.getContext('2d'), cam = $('cam');
 const mk = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const S = { src: 'sample', facing: 'user', solo: false, timer: false, review: false, still: null, busy: false, ai: null, aiOn: false, stream: null, side: 'right', face: 1, item: 5, expr: 4, sample: 0 };
-try { const o = JSON.parse(localStorage.getItem('podm-snap-look') || '{}'); for (const k of ['face', 'item', 'expr', 'side']) if (o[k] != null) S[k] = o[k]; } catch {}
-const keep = () => { try { localStorage.setItem('podm-snap-look', JSON.stringify({ face: S.face, item: S.item, expr: S.expr, side: S.side })); } catch {} };
+const S = { src: 'sample', facing: 'user', solo: false, timer: false, review: false, still: null, busy: false, ai: null, aiOn: false, stream: null, side: 'right', face: 1, item: 5, expr: 0, sample: 2 };
+try { const o = JSON.parse(localStorage.getItem('podm-snap-look2') || '{}'); for (const k of ['face', 'item', 'expr', 'side']) if (o[k] != null) S[k] = o[k]; } catch {}
+const keep = () => { try { localStorage.setItem('podm-snap-look2', JSON.stringify({ face: S.face, item: S.item, expr: S.expr, side: S.side })); } catch {} };
 const msg = (t) => { $('msg').textContent = t; };
 const hint = (t) => { $('hint').textContent = t; };
 let dirty = true;
