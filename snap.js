@@ -145,7 +145,7 @@ async function summon() { if (S.busy || S.review || !ready()) return; S.busy = t
   const cx = chC.getContext('2d'); cx.clearRect(0, 0, W, H); if (!S.solo) drawAvatar(cx);
   const sx = shotC.getContext('2d'); sx.drawImage(bgC, 0, 0); if (!S.solo) { drawShadow(sx); sx.drawImage(chC, 0, 0); }
   const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = .9; requestAnimationFrame(() => { fl.style.transition = ''; fl.style.opacity = 0; });
-  S.wasLive = S.src === 'live'; S.review = true; S.busy = false; PH.p = 'aim'; stopCam(); if (S.src === 'live') S.src = 'sample'; ui(); chip(); msg('บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล'); dirty = true; }
+  S.wasLive = S.src === 'live'; S.review = true; S.busy = false; PH.p = 'aim'; stopCam(); if (S.src === 'live') S.src = 'sample'; ui(); chip(); msg(''); dirty = true; }
 $('bShot').onclick = async () => { if (S.busy || S.review || !ready() || PH.cd) return; closeMenus();
   if (S.timer) { PH.cd = true; const c = $('count'); c.hidden = false; for (let i = 3; i > 0; i--) { c.textContent = i; await wait(1000); } c.hidden = true; PH.cd = false; }
   summon(); };
