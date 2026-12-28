@@ -6,8 +6,10 @@ const W = 1080, H = 1920;
 const view = $('view'), ctx = view.getContext('2d'), cam = $('cam');
 const mk = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const S = { src: 'sample', facing: 'user', solo: false, timer: false, review: false, still: null, busy: false, ai: null, aiOn: false, stream: null, side: 'right', face: 1, item: 5, expr: 0, sample: 2 };
-try { const o = JSON.parse(localStorage.getItem('podm-snap-look2') || '{}'); for (const k of ['face', 'item', 'expr', 'side']) if (o[k] != null) S[k] = o[k]; } catch {}
-const keep = () => { try { localStorage.setItem('podm-snap-look2', JSON.stringify({ face: S.face, item: S.item, expr: S.expr, side: S.side })); } catch {} };
+try { const o = JSON.parse(localStorage.getItem('podm-snap-look2') || '{}'); for (const k of ['expr', 'side']) if (o[k] != null) S[k] = o[k]; } catch {}
+// The avatar is the one the runner made in the app — it is not dressed here. The app passes it in the address: ?face=0..3&item=0..5
+try { const q = new URLSearchParams(location.search), f = parseInt(q.get('face')), it = parseInt(q.get('item')); if (f >= 0 && f <= 3) S.face = f; if (it >= 0 && it <= 5) S.item = it; } catch {}
+const keep = () => { try { localStorage.setItem('podm-snap-look2', JSON.stringify({ expr: S.expr, side: S.side })); } catch {} };
 const msg = (t) => { $('msg').textContent = t; };
 const hint = (t) => { $('hint').textContent = t; };
 let dirty = true;
@@ -128,24 +130,16 @@ $('bShare').onclick = async () => { const b = await outBlob(), f = new File([b],
   try { const c = mk(), x = c.getContext('2d'); x.drawImage(await createImageBitmap(b), 0, 0); const png = await new Promise((r) => c.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); msg('คัดลอกรูปแล้ว วางในแชตหรือโพสต์ที่ต้องการได้เลย'); } catch { msg('เบราว์เซอร์นี้แชร์ไม่ได้ ใช้ปุ่มบันทึกรูปแทน'); } };
 
 // ---- UI state ----
-function ui() { document.body.classList.toggle('review', S.review); $('uiTop').hidden = $('uiBot').hidden = $('bTimer').hidden = S.review; $('panel').hidden = !S.review; $('looks').hidden = S.review; $('bFace').hidden = S.review; if (S.review) { S.stats = true; logo(); closeMenus(); }
+function ui() { document.body.classList.toggle('review', S.review); $('uiTop').hidden = $('uiBot').hidden = $('bTimer').hidden = S.review; $('panel').hidden = !S.review; $('bFace').hidden = S.review; if (S.review) { S.stats = true; logo(); closeMenus(); }
   $('bFlip').hidden = S.src !== 'live'; $('bCamT').textContent = S.src === 'live' ? 'ปิดกล้อง' : 'เปิดกล้อง'; $('src').textContent = S.src === 'live' ? 'กล้องของคุณ' : S.src === 'still' ? 'รูปจากเครื่อง' : 'ภาพตัวอย่าง'; $('bSide').hidden = S.solo; }
 ui();
 
 // ---- menus: sample photo, expression, look ----
-function closeMenus() { $('mnSample').hidden = $('mnFace').hidden = true; document.body.classList.remove('looks'); }
+function closeMenus() { $('mnSample').hidden = $('mnFace').hidden = true; }
 function menu(el, rows, cur, pick) { el.textContent = ''; rows.forEach((r, i) => { const b = document.createElement('button'); b.setAttribute('aria-pressed', i === cur); if (r[1]) { const t = new Image(); t.src = r[1]; t.alt = ''; b.appendChild(t); } b.appendChild(document.createTextNode(r[0])); b.onclick = () => { pick(i); closeMenus(); }; el.appendChild(b); }); }
 $('bSample').onclick = () => { const open = $('mnSample').hidden; closeMenus(); if (!open) return; menu($('mnSample'), SAMPLES.map(([n, f]) => [n, `${BASE}thumb-${f}.webp`]), S.src === 'sample' ? S.sample : -1, (i) => { stopCam(); S.sample = i; S.src = 'sample'; S.still = null; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; }); { const b = document.createElement('button'); b.textContent = 'ดูตัวอย่าง AR'; b.onclick = () => { closeMenus(); demoOpen(); }; $('mnSample').appendChild(b); } $('mnSample').hidden = false; };
 $('bFace').onclick = () => { const open = $('mnFace').hidden; closeMenus(); if (!open) return; menu($('mnFace'), EXPRS.map((n) => [n]), S.expr, (i) => { S.expr = i; keep(); dirty = true; }); $('mnFace').hidden = false; };
-function looksUI() { const fc = $('faces'), it = $('items'); fc.textContent = ''; it.textContent = '';
-  FACES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', i === S.face); b.innerHTML = `<span class="hex"><img alt="" src="${BASE}c/face-${i}.webp"></span>`; b.onclick = () => { S.face = i; keep(); looksUI(); dirty = true; }; fc.appendChild(b); });
-  ITEMS.forEach(([n, t], i) => { const b = document.createElement('button'); b.setAttribute('aria-label', 'ลอง' + n); b.setAttribute('aria-pressed', i === S.item); b.innerHTML = `<img alt="" src="${BASE}c/item-${t}.webp">`; b.onclick = () => { S.item = i; keep(); looksUI(); dirty = true; }; it.appendChild(b); });
-  $('lookName').textContent = ITEMS[S.item][0]; $('lookThumb').src = `${BASE}c/face-${S.face}.webp`; }
-$('bRand').onclick = () => { S.face = Math.floor(Math.random() * FACES.length); S.item = Math.floor(Math.random() * ITEMS.length); keep(); looksUI(); dirty = true; };
-$('bLook').onclick = () => { const on = !document.body.classList.contains('looks'); closeMenus(); document.body.classList.toggle('looks', on); };
-$('bLookDone').onclick = closeMenus;
 $('bSide').onclick = () => { S.side = S.side === 'right' ? 'left' : 'right'; keep(); dirty = true; };
-looksUI();
 
 // ---- AR preview: a short played example of the whole thing (where you go, where the avatar goes, the finished picture) ----
 let demoT = 0;
@@ -153,7 +147,6 @@ function demoPlay() { const a = $('ar'); a.classList.remove('res'); clearTimeout
 function demoOpen() { const d = $('demo'); if (d.open) return; d.showModal ? d.showModal() : d.setAttribute('open', ''); demoPlay(); }
 function demoClose() { clearTimeout(demoT); $('demo').close(); try { localStorage.setItem('podm-snap-demo', '1'); } catch {} }
 $('dRe').onclick = demoPlay; $('dX').onclick = demoClose; $('dGo').onclick = demoClose;
-$('dLook').onclick = () => { demoClose(); if (matchMedia('(max-width:820px)').matches) document.body.classList.add('looks'); };
 $('demo').addEventListener('cancel', () => { clearTimeout(demoT); try { localStorage.setItem('podm-snap-demo', '1'); } catch {} });
 try { if (!localStorage.getItem('podm-snap-demo') && !/[?&]demo=0/.test(location.search)) demoOpen(); } catch { demoOpen(); }
 window.__snap = { S, lay, get model() { return ready(); }, shotC, chC };
