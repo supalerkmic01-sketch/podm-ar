@@ -63,7 +63,8 @@ const fmtPace = (sec, km) => { if (!(sec > 0 && km > 0)) return ''; const p = Ma
 const parseTime = (v) => { const a = String(v).trim().split(/[:.\s]+/).filter(Boolean).map((n) => parseInt(n) || 0); if (!a.length) return 0; while (a.length < 3) a.unshift(0); return a[0] * 3600 + a[1] * 60 + a[2]; };
 const logo = () => img(BASE + 'logo_cream.png');
 function drawStats(x) { if (!S.stats) return; const F = '"Outfit","Noto Sans Thai",system-ui,sans-serif';
-  const g = x.createLinearGradient(0, 1080, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.45, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,.78)'); x.fillStyle = g; x.fillRect(0, 1080, W, H - 1080);
+  const g = x.createLinearGradient(0, 980, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.42, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,.8)'); x.fillStyle = g; x.fillRect(0, 980, W, H - 980);
+  x.save(); x.translate(0, -100); // the card sits clear of the bottom edge, where the save and share buttons (and a story's reply bar) go
   x.save(); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 10;
   x.font = `400 44px ${F}`; x.fillStyle = 'rgba(255,255,255,.92)'; let cx = 68; if (ST.place) { x.fillText(ST.place, cx, 1332); cx += x.measureText(ST.place).width; x.fillText(' · ', cx, 1332); cx += x.measureText(' · ').width; }
   x.font = `600 44px ${F}`; x.fillStyle = '#f0b04e'; x.fillText('Solo Run', cx, 1332);
@@ -74,7 +75,7 @@ function drawStats(x) { if (!S.stats) return; const F = '"Outfit","Noto Sans Tha
   // route mark
   x.shadowBlur = 14; x.translate(891, 1507); x.strokeStyle = '#f2b23a'; x.lineWidth = 11; x.lineJoin = 'round'; x.lineCap = 'round'; x.beginPath(); x.moveTo(-18, -92); x.bezierCurveTo(30, -112, 60, -40, 104, -18); x.bezierCurveTo(142, 2, 112, 44, 62, 52); x.bezierCurveTo(18, 60, -6, 112, -62, 96); x.bezierCurveTo(-110, 82, -92, 20, -94, -30); x.bezierCurveTo(-96, -76, -60, -76, -18, -92); x.closePath(); x.stroke();
   x.fillStyle = '#fff3d6'; x.beginPath(); x.arc(-18, -92, 13, 0, 7); x.fill(); x.restore();
-  const lg = logo(); if (lg.ok) { const w = 222, h = w * lg.im.height / lg.im.width; x.drawImage(lg.im, 1012 - w, 1752 - h / 2, w, h); } else { x.save(); x.font = `700 52px ${F}`; x.fillStyle = '#fff'; x.textAlign = 'right'; x.fillText('PODiuM', 1012, 1770); x.restore(); } }
+  const lg = logo(); if (lg.ok) { const w = 222, h = w * lg.im.height / lg.im.width; x.drawImage(lg.im, 1012 - w, 1752 - h / 2, w, h); } else { x.save(); x.font = `700 52px ${F}`; x.fillStyle = '#fff'; x.textAlign = 'right'; x.fillText('PODiuM', 1012, 1770); x.restore(); } x.restore(); }
 
 // ---- drawing ----
 const shotC = mk(), chC = mk(), bgC = mk();
