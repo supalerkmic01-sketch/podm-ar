@@ -1,366 +1,118 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0c">
-<title>PODM ถ่ายรูปกับน้องหลังวิ่ง</title>
-<link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0e10">
+<title>PODM Snap ถ่ายคู่กับน้อง</title>
 <style>
-/* Camera-first: the viewfinder is the whole screen. Only what you need right now is visible;
-   everything else sits one tap away (tray above the shutter, then the "more" sheet). */
-:root{color-scheme:dark;--gold:#c9a24a;--ink:#f4f2ed;--mut:#b5b1a8;--glass:rgba(22,22,23,.58);--edge:rgba(255,255,255,.14);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%}
-body{margin:0;background:#0b0b0c;color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
-button,input{font:inherit;color:inherit}
-:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+:root{--bg:#0e0e10;--ink:#f6efe6;--mute:#b9ada0;--acc:#e3a15f;--acc2:#c98443;--glass:rgba(20,18,17,.62);--edge:rgba(255,255,255,.14)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 90% at 70% 100%,#2a1d12 0,#121113 46%,#0e0e10 100%) fixed;color:var(--ink);font:400 16px/1.5 "Anuphan","Noto Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:active{transform:scale(.95)}
+#app{height:100dvh;display:flex;align-items:center;justify-content:center;gap:64px;padding:16px}
+#stage{position:relative;height:min(100dvh - 32px,860px);aspect-ratio:9/16;max-width:100%;border-radius:28px;overflow:hidden;background:#000;box-shadow:0 30px 80px rgba(0,0,0,.55);flex:none}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+.top{position:absolute;left:0;right:0;top:0;padding:14px 14px 40px;display:flex;align-items:flex-start;justify-content:space-between;background:linear-gradient(#000a,#0000);pointer-events:none}
+.top>*{pointer-events:auto}
+.brand b{font-weight:700;font-size:22px;letter-spacing:.02em}.brand b i{font-style:normal;color:var(--acc)}
+.brand small{display:block;color:var(--mute);font-size:12px;margin-top:-2px}
+.pill{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:99px;background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-weight:600;font-size:14px}
+.pill.acc{background:var(--acc);color:#1d1208;border-color:transparent}
+.rnd{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+svg{width:20px;height:20px;flex:none}
+.row{display:flex;gap:8px;align-items:center}
+#bTimer{position:absolute;right:14px;top:78px}
+#bTimer.on{background:var(--acc);color:#1d1208}
+.bot{position:absolute;left:0;right:0;bottom:0;padding:60px 16px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);display:grid;justify-items:center;gap:12px}
+#hint{font-size:13.5px;font-weight:600;text-shadow:0 1px 6px #000;text-align:center;margin:0}
+.seg{display:inline-flex;padding:4px;border-radius:99px;background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.seg button{min-height:38px;padding:6px 16px;border-radius:99px;font-weight:600;font-size:14px;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#1d1208}
+.shoot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%}
+.shoot>:first-child{justify-self:start}.shoot>:last-child{justify-self:end}
+#bShot{width:74px;height:74px;border-radius:50%;background:#fff;border:5px solid #fff;outline:3px solid #0008;outline-offset:-8px}
+#count{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:140px;text-shadow:0 6px 30px #000;pointer-events:none}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+#panel{width:min(360px,100%);display:grid;gap:16px}
+#panel h2{margin:0;font-weight:700;font-size:26px;display:flex;align-items:center;gap:10px}
+#panel h2:before{content:"";width:26px;height:20px;background:repeating-linear-gradient(110deg,var(--acc) 0 6px,#0000 6px 10px)}
+.muted{color:var(--mute);font-size:13.5px;margin:0}
+.tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:99px;background:#060607;border:1px solid var(--edge)}
+.tabs button{min-height:40px;border-radius:99px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--acc);color:#1d1208}
+.big{display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;border-radius:99px;background:var(--acc);color:#1d1208;font-weight:700;width:100%}
+.big.ghost{background:none;border:1px solid var(--edge);color:var(--ink)}
+.big[disabled]{opacity:.55}
+.acts{display:grid;grid-template-columns:1fr auto;gap:10px}
+.acts .rnd{width:52px;height:52px;background:none}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+input[type=text],input[type=number]{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--edge);background:#17161a;color:var(--ink);padding:8px 12px;font:inherit;font-size:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.g2{display:grid;grid-template-columns:1.4fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:10px;font-weight:600}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+#msg{min-height:20px;font-size:13.5px;color:var(--mute);margin:0;text-align:center}
+#login{display:grid;gap:10px;justify-items:center;padding:14px;border-radius:18px;border:1px solid var(--edge);background:#141316}
 [hidden]{display:none!important}
-.glass{background:var(--glass);border:1px solid var(--edge);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
-
-.stage{position:fixed;inset:0;display:grid;place-items:center;background:#0b0b0c}
-#out{display:block;max-width:100%;max-height:100dvh;width:auto;height:auto;touch-action:auto}
-body[data-mode=live] #out,body[data-mode=photo] #out{touch-action:none}
-.stage.edit #out{touch-action:none;cursor:grab}
-body[data-mode=photo] .stage{padding:calc(var(--sat) + 6px) 0 calc(var(--sab) + 164px)}
-body[data-mode=photo] #out{max-height:calc(100dvh - var(--sat) - var(--sab) - 170px);border-radius:18px}
-
-/* top: close · status · flip */
-.topbar{position:fixed;top:0;left:0;right:0;z-index:5;display:grid;align-items:start;gap:8px;padding:calc(var(--sat) + 10px) 12px 0;pointer-events:none}
-.topbar>*{pointer-events:auto}
-#bNew{grid-column:1}.status{grid-column:2}
-.ib.big{width:54px;height:54px}.ib.big svg{width:24px;height:24px}
-body[data-mode=idle] .topbar{top:auto;bottom:calc(var(--sab) + 186px)}
-.ib{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;cursor:pointer;padding:0}
-.ib svg{width:22px;height:22px}
-#bNew .rt{display:none;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
-body[data-mode=photo] #bNew{width:auto;border-radius:99px;padding:0 16px 0 10px}body[data-mode=photo] #bNew .rt{display:inline-flex}body[data-mode=photo] #bNew>svg{display:none}
-.topbar{grid-template-columns:auto 1fr auto}.topbar::after{content:"";width:46px}
-body[data-mode=photo] .topbar::after{display:none}
-#bAI{width:auto;height:46px;border-radius:99px;padding:0 14px;font:600 14px/1 inherit;color:inherit;white-space:nowrap}#bAI.on{background:var(--gold,#e9b949);color:#111;border-color:transparent}#bAI[disabled]{opacity:.6}
-.status{justify-self:center;display:grid;gap:6px;justify-items:center;pointer-events:none}
-.pill{font-size:13.5px;padding:7px 13px;border-radius:99px;max-width:min(78vw,420px);text-align:center;opacity:0;translate:0 -6px;transition:opacity .35s,translate .35s}
-.pill.show{opacity:1;translate:0}
-#hud2{display:none}
-body.debug #hud2{display:block;opacity:1;translate:0;font-size:12px}
-
-/* idle hero */
-.hero{position:fixed;left:0;right:0;top:calc(var(--sat) + 18px);z-index:4;text-align:center;padding:0 20px;pointer-events:none}
-.mark{display:inline-block;font:700 18px/1 Kanit,sans-serif;letter-spacing:.04em;background:#151413;color:#fff;padding:8px 11px;border-radius:10px;border:1.5px solid var(--gold)}
-.mark b{color:var(--gold)}
-.hero h1{font:600 clamp(26px,7vw,36px)/1.15 Kanit,sans-serif;margin:12px 0 4px;text-shadow:0 2px 18px rgba(0,0,0,.6)}
-.hero p{margin:0;color:var(--mut);font-size:15px;text-shadow:0 1px 10px rgba(0,0,0,.7)}
-body:not([data-mode=idle]) .hero{display:none}
-@media (max-aspect-ratio:3/4){body[data-mode=idle] #out{width:100%;height:100dvh;max-width:none;object-fit:cover;object-position:50% 62%}}
-body[data-mode=idle] .stage::before{content:"";position:absolute;inset:0 0 auto 0;height:40%;background:linear-gradient(rgba(11,11,12,.97) 45%,rgba(11,11,12,.7) 70%,transparent);pointer-events:none}
-body[data-mode=idle] .dock{background:linear-gradient(transparent,rgba(8,8,9,.82) 38%)}
-.fine{margin:0;text-align:center;font-size:12.5px;color:var(--mut)}
-
-/* bottom dock */
-.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:0 12px calc(var(--sab) + 14px);display:grid;gap:10px;background:linear-gradient(transparent,rgba(8,8,9,.55) 55%);pointer-events:none}
-.dock>*{pointer-events:auto}
-.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;min-height:84px}
-.bar>.l{justify-self:start}.bar>.r{justify-self:end;display:flex;gap:10px}
-.shutter{width:78px;height:78px;border-radius:50%;border:5px solid #fff;background:transparent;padding:5px;cursor:pointer;box-shadow:0 4px 22px rgba(0,0,0,.45)}
-.shutter::before{content:"";display:block;width:100%;height:100%;border-radius:50%;background:var(--gold);transition:scale .12s}
-.shutter:active::before{scale:.86}
-.btn{min-height:50px;padding:10px 20px;border-radius:99px;border:1px solid var(--edge);background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-.btn{white-space:nowrap}
-.btn svg{width:20px;height:20px;flex:none}
-.btn.gold{background:var(--gold);border-color:var(--gold);color:#151413}
-.btn.big{min-height:58px;font-size:18px;padding:12px 28px}
-#cta{display:grid;gap:10px;justify-items:stretch;max-width:420px;margin:0 auto;width:100%;padding-bottom:6px}
-#bLive:not([hidden])~#bCam{display:none}
-.textbtn{background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ink);opacity:.9;min-height:44px}
-body[data-mode=idle] .bar,body[data-mode=idle] .tray{display:none}
-body:not([data-mode=idle]) #cta{display:none}
-#login{display:grid;gap:10px;padding:16px 14px 12px;border-radius:24px;background:rgba(14,14,15,.78);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--edge)}
-body.needlogin #hud{display:none}
-#login input{min-height:50px;padding:10px 18px;border-radius:99px;border:1px solid var(--edge);background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:16px;text-align:center;outline:none}
-#login input:focus{border-color:var(--gold)}
-body.needlogin #cta>:not(#login){display:none!important}
-body:not(.needlogin) #login{display:none}
-#gBtn{display:none;justify-content:center;min-height:44px;color-scheme:light}
-body.glogin #gBtn{display:flex}
-body.glogin #lgMail,body.glogin #login button[type=submit]{display:none}
-body[data-mode=photo] #bShot,body[data-mode=live] #bSave{display:none}
-
-/* story-camera layout (live): a wheel of poses slides under a fixed shutter ring; gallery left, flip right, tools down the side */
-.bar{position:relative}
-.wheel,.wheelName,#bGal,.side{display:none}
-.wheel,.wheelName,.tabs button[data-tab=pose],.panel[data-p=pose]{display:none!important} /* no poses to choose for now: she simply stands */
-body[data-mode=live] .wheel{display:flex}
-body[data-mode=live] .wheelName,body[data-mode=live] #bGal{display:grid}
-body[data-mode=live] .side{display:grid}
-body[data-mode=live] #bTune{display:none}
-body[data-mode=live] .dock{background:linear-gradient(transparent,rgba(8,8,9,.5) 60%)}
-.wheel{position:absolute;left:0;right:0;top:50%;translate:0 -50%;height:84px;align-items:center;gap:16px;overflow-x:auto;padding-inline:calc(50% - 29px);scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;z-index:1;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 78%,transparent 100%)}
-.wheel::-webkit-scrollbar{display:none}
-.wi{flex:none;width:58px;height:58px;border-radius:50%;border:0;padding:0;scroll-snap-align:center;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:27px;line-height:1;display:grid;place-items:center;cursor:pointer;opacity:.82;scale:.86;transition:scale .18s,opacity .18s}
-.wi.on{opacity:1;scale:1;background:rgba(255,255,255,.26)}
-.wheelName{position:absolute;left:0;right:0;top:-26px;justify-items:center;font:600 13.5px/1 "IBM Plex Sans Thai",sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.8);pointer-events:none;z-index:3}
-body[data-mode=live] .shutter{position:relative;z-index:2;border-width:4px;background:transparent;padding:0;box-shadow:0 0 0 1.500px rgba(0,0,0,.25),0 4px 22px rgba(0,0,0,.35)}
-body[data-mode=live] .shutter::before{background:transparent}
-body[data-mode=live] .shutter:active{scale:.94}
-body[data-mode=live] .bar>.l,body[data-mode=live] .bar>.r{position:relative;z-index:3}
-.side{position:fixed;right:10px;top:calc(var(--sat) + 74px);z-index:5;gap:16px;justify-items:center}
-.side button{background:none;border:0;padding:0;display:grid;justify-items:center;gap:3px;color:#fff;cursor:pointer;min-width:48px;min-height:48px;filter:drop-shadow(0 1px 5px rgba(0,0,0,.7))}
-.side svg{width:27px;height:27px}
-.side span{font-size:11px;font-weight:600}
-body.tray-open .wheelName{display:none}
-body[data-mode=live].tray-open .tabs button[data-tab=pose]{display:none}
-
-/* tray: one row of choices above the shutter, opened with the sparkle button */
-.tray{border-radius:22px;padding:8px 0 10px;display:none}
-body.tray-open .tray{display:block}
-body.tray-mini .tabs{display:none}
-body[data-mode=live] .tabs button[data-tab=look]{display:none}body.tray-mini .tray{padding-top:10px}
-body[data-mode=photo] #bSave{padding-inline:26px}
-body[data-mode=photo] #bTune span{display:none}body[data-mode=photo] #bTune{width:50px;padding:0}
-.tabs{display:flex;gap:4px;padding:0 10px 6px;overflow-x:auto;scrollbar-width:none}
-.tabs::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
-.tabs button{flex:none;background:none;border:0;padding:8px 14px;min-height:44px;border-radius:99px;font-weight:600;color:var(--mut);cursor:pointer}
-.tabs button[aria-selected=true]{color:#151413;background:#fff}
-.panel{display:none}.panel.on{display:block}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 12px;scrollbar-width:none;scroll-snap-type:x proximity}
-.chips label{position:relative;flex:none;scroll-snap-align:start}
-.chips input{position:absolute;opacity:0;inset:0;cursor:pointer}
-.chips span{display:inline-flex;align-items:center;min-height:44px;padding:8px 15px;border-radius:99px;background:rgba(255,255,255,.09);border:1.5px solid transparent;font-weight:500;white-space:nowrap;cursor:pointer}
-.chips input:checked+span{background:rgba(201,162,74,.22);border-color:var(--gold);color:#fff}
-.chips input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
-#bTune[aria-expanded=true]{background:#fff;color:#151413;border-color:#fff}
-
-/* "more" sheet */
-.scrim{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;max-height:82dvh;overflow:auto;border-radius:26px 26px 0 0;padding:10px 18px calc(var(--sab) + 22px);translate:0 105%;transition:translate .3s cubic-bezier(.2,.8,.2,1);background:rgba(24,24,25,.9)}
-body.sheet-open .scrim{opacity:1;pointer-events:auto}
-body.sheet-open .sheet{translate:0}
-.grab{width:42px;height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin:4px auto 12px}
-.sheet h2{font:600 20px Kanit,sans-serif;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
-.sheet h3{font:600 14px "IBM Plex Sans Thai",sans-serif;color:var(--mut);margin:18px 0 8px}
-.sheet .chips{flex-wrap:wrap;overflow:visible;padding:0}
-.sw{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.07)}
-.sw small{display:block;color:var(--mut);font-size:12.5px;line-height:1.3}
-.sw input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;cursor:pointer;transition:background .2s}
-.sw input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .2s}
-.sw input:checked{background:var(--gold)}.sw input:checked::after{translate:20px 0}
-input[type=range]{width:100%;accent-color:var(--gold);height:44px}
-.run{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.run label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
-.run input{font-size:17px;min-height:48px;padding:8px 12px;border-radius:14px;border:1px solid var(--edge);background:rgba(255,255,255,.07);color:var(--ink)}
-.rowbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
-.tiny{font-size:12.5px;color:var(--mut);margin:14px 0 0}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media (min-width:760px){.dock{left:50%;right:auto;width:460px;translate:-50% 0}.sheet{left:50%;right:auto;width:520px;margin-left:-260px}}
+@media (max-width:820px){
+  #app{padding:0;gap:0}
+  #stage{height:100dvh;width:100vw;aspect-ratio:auto;border-radius:0;box-shadow:none}
+  body.review #app{flex-direction:column;align-items:stretch;justify-content:flex-start}
+  body.review #stage{height:44dvh;background:#0e0e10}
+  #panel{width:auto;height:56dvh;overflow:auto;padding:16px 16px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;background:#141316;border-top:1px solid var(--edge);align-content:start}
+}
 </style>
 </head>
-<body data-mode="idle">
-
-<div class="stage" id="stage">
-  <canvas id="out" width="900" height="1200" aria-label="ภาพจากกล้องพร้อมตัวละคร"></canvas>
-</div>
-
-<div class="hero">
-  <span class="mark">POD<b>M</b></span>
-  <h1>วิ่งจบแล้ว ถ่ายรูปกับน้องกัน</h1>
-  <p>ยืนใกล้กล้อง = เซลฟี่ · ยืนไกล = เต็มตัว</p>
-</div>
-
-<div class="topbar">
-  <button class="ib glass" id="bNew" hidden aria-label="ปิดกล้อง / ถ่ายใหม่"><span class="rt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>ถ่ายใหม่</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  <div class="status"><span class="pill glass" id="hud">กำลังเตรียมน้อง…</span><span class="pill glass" id="hud2" hidden></span></div>
-  <button class="ib glass" id="bAI" hidden aria-label="แต่งรูปด้วย AI">✨ แต่งด้วย AI</button>
-</div>
-
-<div class="side" id="side">
-  <button id="sMood" aria-label="สีหน้าน้อง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.500-.6 3.500-1.800M9 9.800v.2M15 9.800v.2"/></svg><span>สีหน้า</span></button>
-  <button id="sMore" aria-label="ตั้งค่าเพิ่มเติม"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>ตั้งค่า</span></button>
-</div>
-<div class="dock">
-  <div class="tray glass" id="tray">
-    <div class="tabs" role="tablist">
-      <button role="tab" data-tab="pose" aria-selected="false" hidden>ท่า</button>
-      <button role="tab" data-tab="mood" aria-selected="true">สีหน้า</button>
-      <button role="tab" data-tab="look" aria-selected="false">ฟิลเตอร์</button>
-      <button role="tab" data-tab="more" aria-selected="false" aria-label="ตั้งค่าเพิ่มเติม" style="margin-left:auto"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="view" width="1080" height="1920" aria-label="ภาพจากกล้องพร้อมน้อง PODM"></canvas>
+    <video id="cam" playsinline muted hidden></video>
+    <div class="top" id="uiTop">
+      <div class="brand"><b>POD<i>M</i> Snap</b><small id="src">ภาพตัวอย่าง</small></div>
+      <div class="row">
+        <button class="rnd" id="bPick" aria-label="เลือกรูปจากเครื่อง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 2-2 5 4"/></svg></button>
+        <button class="pill acc" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg><span id="bCamT">เปิดกล้อง</span></button>
+      </div>
     </div>
-    <div class="panel" data-p="pose" hidden><div class="chips" id="cPose">
-      <label><input type="radio" name="pose" value="relaxed" checked><span>ยืน</span></label>
-    </div></div>
-    <div class="panel on" data-p="mood"><div class="chips" id="cMood">
-      <label><input type="radio" name="mood" value="auto" checked><span>ตามผลวิ่ง</span></label>
-      <label><input type="radio" name="mood" value="smile"><span>ยิ้ม</span></label>
-      <label><input type="radio" name="mood" value="joy"><span>ร่าเริง</span></label>
-      <label><input type="radio" name="mood" value="angry"><span>โกรธ</span></label>
-      <label><input type="radio" name="mood" value="tired"><span>เหนื่อย</span></label>
-      <label><input type="radio" name="mood" value="sad"><span>เศร้า</span></label>
-      <label><input type="radio" name="mood" value="normal"><span>หน้านิ่ง</span></label>
-    </div></div>
-    <div class="panel" data-p="look"><div class="chips" id="cLook">
-      <label><input type="radio" name="look" value="auto" checked><span>สีจริง</span></label>
-      <label><input type="radio" name="look" value="cine"><span>หนัง</span></label>
-      <label><input type="radio" name="look" value="film"><span>ฟิล์ม</span></label>
-      <label><input type="radio" name="look" value="warm"><span>อบอุ่น</span></label>
-      <label><input type="radio" name="look" value="cool"><span>เย็น</span></label>
-      <label><input type="radio" name="look" value="mono"><span>ขาวดำ</span></label>
-      <label><input type="radio" name="look" value="none"><span>ไม่ใส่</span></label>
-    </div></div>
+    <button class="rnd" id="bTimer" aria-label="ตั้งเวลา 3 วินาที" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="14" r="7"/><path d="M12 14V10M9 3h6M12 3v4"/></svg></button>
+    <div class="bot" id="uiBot">
+      <p id="hint">กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง</p>
+      <div class="seg" role="group" aria-label="โหมด">
+        <button id="mDuo" aria-pressed="true">คู่กับน้อง</button>
+        <button id="mSolo" aria-pressed="false">น้องคนเดียว</button>
+      </div>
+      <div class="shoot">
+        <span></span>
+        <button id="bShot" aria-label="ถ่ายรูป"></button>
+        <button class="rnd" id="bFlip" aria-label="สลับกล้องหน้า/หลัง" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg></button>
+      </div>
+    </div>
+    <div id="count" hidden></div><div id="flash"></div>
   </div>
-
-  <div id="cta">
-    <form id="login" novalidate>
-      <b style="font-size:17px;text-align:center" id="lgTitle">เข้าใช้งานด้วยอีเมล</b>
-      <div id="gBtn"></div>
-      <input id="lgMail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" aria-label="อีเมล" required>
-      <button class="btn gold big" type="submit">เข้าใช้งาน</button>
-      <p class="fine" id="lgMsg">ใช้แยกสิทธิ์แต่งรูปด้วย AI ของแต่ละคน (คนละ 5 รูปต่อวัน) · อีเมลเก็บไว้ในเครื่องนี้เท่านั้น ไม่ถูกส่งออกไป</p>
-    </form>
-    <button class="btn gold big" id="bLive" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>เปิดกล้อง</button>
-    <button class="btn gold big" id="bCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>ถ่ายรูป</button>
-    <button class="btn textbtn" id="bPick">หรือเลือกรูปจากเครื่อง</button>
-    <p class="fine" id="who">เข้าใช้ด้วย <b id="whoMail"></b> · <button type="button" id="bOut" style="background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:6px 2px">ออกจากระบบ</button></p>
-    <p class="fine">จะขอใช้กล้องและเซนเซอร์เอียง · หลังถ่าย รูปจะถูกส่งไปแต่งด้วย AI ที่ Cloudflare (ปิดได้ในตั้งค่า)</p>
-  </div>
-
-  <div class="bar">
-    <div class="wheelName" id="wheelName" aria-live="polite"></div>
-    <div class="wheel" id="wheel" role="listbox" aria-label="ท่าของน้อง"></div>
-    <button class="ib glass big l" id="bGal" aria-label="เลือกรูปจากเครื่อง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-5-5L5 21"/></svg></button>
-    <button class="btn l" id="bTune" aria-expanded="false" aria-controls="tray"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>ปรับแต่ง</span></button>
-    <button class="shutter" id="bShot" hidden aria-label="ถ่ายทันที"></button>
-    <button class="btn gold big" id="bSave" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึก</button>
-    <div class="r"><button class="ib glass big" id="bFlip" hidden aria-label="สลับกล้องหน้า/หลัง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg></button><button class="ib glass big" id="bShare" hidden aria-label="แชร์"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button></div>
+  <div id="panel" hidden>
+    <div class="row" style="justify-content:space-between"><h2>รูปของคุณ</h2><button class="pill" id="bNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>ถ่ายใหม่</button></div>
+    <div class="tabs" role="tablist"><button role="tab" id="tPhoto" aria-selected="true">ภาพถ่าย</button><button role="tab" id="tStats" aria-selected="false">สถิติวิ่ง</button></div>
+    <div id="pStats" hidden style="display:grid;gap:10px">
+      <label class="chk"><input type="checkbox" id="sOn"> ใส่สถิติวิ่งลงในรูป</label>
+      <label class="f">สถานที่วิ่ง<input type="text" id="sPlace" maxlength="40" placeholder="สวนเบญจกิติ"></label>
+      <div class="g2"><label class="f">ระยะทาง (กม.)<input type="number" id="sKm" inputmode="decimal" min="0" step="0.01" placeholder="5.02"></label><label class="f">ชีพจร (ไม่ใส่ก็ได้)<input type="number" id="sHr" inputmode="numeric" min="0" placeholder="142"></label></div>
+      <div class="g3"><label class="f">ชั่วโมง<input type="number" id="sH" inputmode="numeric" min="0" placeholder="0"></label><label class="f">นาที<input type="number" id="sM" inputmode="numeric" min="0" max="59" placeholder="28"></label><label class="f">วินาที<input type="number" id="sS" inputmode="numeric" min="0" max="59" placeholder="41"></label></div>
+    </div>
+    <div class="acts"><button class="big" id="bSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>บันทึกรูป</button><button class="rnd" id="bShare" aria-label="แชร์"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button></div>
+    <button class="big ghost" id="bAI">✨ แต่งน้องด้วย AI</button>
+    <div id="login" hidden><p class="muted" style="text-align:center">ลงชื่อเข้าใช้ด้วย Google เพื่อใช้ AI (บัญชีละ 5 รูปต่อวัน)</p><div id="gBtn" style="color-scheme:light"></div></div>
+    <p id="msg">บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล</p>
+    <p class="muted" style="text-align:center">รูปประกอบขึ้นในเครื่องของคุณ จะถูกส่งออกไปเฉพาะตอนกด “แต่งน้องด้วย AI” · <a href="privacy.html" style="color:inherit">นโยบายความเป็นส่วนตัว</a></p>
   </div>
 </div>
-
-<div class="scrim" id="scrim"></div>
-<section class="sheet glass" id="sheet" aria-label="ตั้งค่าเพิ่มเติม">
-  <div class="grab"></div>
-  <h2>เพิ่มเติม <button class="ib" id="bSheetX" style="background:rgba(255,255,255,.1);border:0;width:44px;height:44px" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h2>
-
-  <h3>ข้อมูลวิ่ง (ขึ้นบนรูปหลังถ่าย)</h3>
-  <div class="run">
-    <label>ระยะ (กม.)<input id="km" inputmode="decimal" value="5.02"></label>
-    <label>เวลา (นาที:วินาที)<input id="time" inputmode="numeric" value="28:41"></label>
-    <label>หัวใจ (ครั้ง/นาที)<input id="hr" inputmode="numeric" value="142"></label>
-    <label>รางวัล<input id="badge" value="ถ่าน +1 · Grit +105"></label>
-    <label style="grid-column:1/-1">สถานที่ · เส้นทาง · แบบการวิ่ง<input id="where" value="สวนเบญจกิติ · Lake Loop · Solo Run"></label>
-  </div>
-  <label class="sw"><span>วันนี้ทำสถิติใหม่ (PB)<small id="moodNote"></small></span><input type="checkbox" id="tPb"></label>
-  <label class="sw"><span>การ์ดสถิติวิ่งบนรูป</span><input type="checkbox" id="tCard" checked></label>
-  <label class="sw"><span>แต่งด้วย AI อัตโนมัติหลังถ่าย<small>ส่งรูปไปประมวลผลที่ Cloudflare ทุกครั้งที่ถ่าย · ปิดได้ แล้วกดปุ่ม ✨ เองเมื่ออยากใช้</small></span><input type="checkbox" id="tAuto" checked></label>
-  <div class="row" style="display:grid;gap:8px;padding:10px 0"><span style="font-weight:600">โมเดล AI ที่ใช้แต่งรูป</span><div class="chips">
-    <label><input type="radio" name="engine" value="flux" checked><span>FLUX (ฟรี)</span></label>
-    <label><input type="radio" name="engine" value="qwen"><span>Qwen</span></label>
-  </div><small style="opacity:.7">FLUX ประมวลผลที่ Cloudflare · Qwen ส่งรูปไปประมวลผลที่ Alibaba Cloud (สิงคโปร์) และใช้ได้เมื่อเจ้าของระบบใส่คีย์แล้วเท่านั้น</small></div>
-  <label class="sw"><span>ทดลอง: เกลี่ยสีด้วย AI หลังถ่าย<small>ฟรี ทำในเครื่อง ไม่ส่งรูปออก · ครั้งแรกโหลด ~20 MB</small></span><input type="checkbox" id="tAI"></label>
-
-  <h3>น้องยืนตรงไหน</h3>
-  <div class="chips" id="cPlace">
-      <label><input type="radio" name="place" value="auto" checked><span>อัตโนมัติ</span></label>
-      <label><input type="radio" name="place" value="selfie"><span>เซลฟี่</span></label>
-      <label><input type="radio" name="place" value="side"><span>เต็มตัว</span></label>
-      <label><input type="radio" name="place" value="peek"><span>โผล่หลังไหล่</span></label>
-    </div>
-  <div style="height:8px"></div>
-  <div class="chips" id="cSide">
-      <label><input type="radio" name="side" value="auto" checked><span>เลือกฝั่งให้</span></label>
-      <label><input type="radio" name="side" value="left"><span>ซ้าย</span></label>
-      <label><input type="radio" name="side" value="right"><span>ขวา</span></label>
-    </div>
-  <label class="sw" style="margin-top:8px"><span>วัดพื้นด้วย AR<small>สแกนพื้นก่อน (กวาดกล้องซ้าย–ขวา) แล้วแตะพื้นที่สแกนแล้วเพื่อวางน้อง · ใช้ได้ทั้งกล้องหน้าและหลัง</small></span><input type="checkbox" id="tFloor" checked></label>
-  <h3>ขนาดน้อง <span id="sizeV">100%</span></h3>
-  <input type="range" id="size" min="40" max="220" value="100" aria-label="ขนาดน้อง">
-
-  <h3>แสงบนตัวน้อง <span style="font-weight:400">(ปกติอ่านจากกล้องเอง)</span></h3>
-  <div class="chips" id="cLight">
-      <label><input type="radio" name="light" value="auto" checked><span>อัตโนมัติ</span></label>
-      <label><input type="radio" name="light" value="morning"><span>แดดเช้า</span></label>
-      <label><input type="radio" name="light" value="noon"><span>กลางวัน</span></label>
-      <label><input type="radio" name="light" value="golden"><span>เย็น</span></label>
-      <label><input type="radio" name="light" value="blue"><span>โพล้เพล้</span></label>
-      <label><input type="radio" name="light" value="overcast"><span>ฟ้าครึ้ม/ร่ม</span></label>
-      <label><input type="radio" name="light" value="backlit"><span>ย้อนแสง</span></label>
-      <label><input type="radio" name="light" value="indoorWarm"><span>ไฟวอร์ม</span></label>
-      <label><input type="radio" name="light" value="indoorCool"><span>ไฟขาว</span></label>
-      <label><input type="radio" name="light" value="night"><span>กลางคืน</span></label>
-      <label><input type="radio" name="light" value="neon"><span>ไฟสี/นีออน</span></label>
-      <label><input type="radio" name="light" value="flash"><span>แฟลช/แสงจอ</span></label>
-    </div>
-  <h3>การทำงาน</h3>
-  <label class="sw" hidden><span>น้องทำท่าตามคุณ<small>ชูสองมือ = เชียร์ · ยกมือ = โบกมือ · เท้าเอว = เท้าเอว</small></span><input type="checkbox" id="tFollow" checked></label>
-  <label class="sw"><span>เสียง</span><input type="checkbox" id="tSound" checked></label>
-  <label class="sw"><span>ปรับแสงและความคมอัตโนมัติ</span><input type="checkbox" id="tEnh" checked></label>
-  <label class="sw"><span>โหมดนักพัฒนา<small>แสดงจุดร่างกาย 33 จุดและค่าที่ระบบอ่านได้</small></span><input type="checkbox" id="tSkel"></label>
-
-  <div class="rowbtns">
-    <button class="btn" id="bReset" hidden>ยกเลิกจุดที่ปัก / จัดตำแหน่งใหม่</button>
-    <button class="btn" id="bNative" hidden>ถ่ายด้วยกล้องเครื่อง (ชัดสุด)</button>
-  </div>
-  <p class="tiny" id="note">รูปไม่ถูกส่งไปไหน ประมวลผลในเครื่องทั้งหมด · หลังถ่าย ลากที่รูปเพื่อขยับน้องได้</p>
-</section>
-
-<div class="count" id="count" hidden></div>
-<input type="file" id="fCam" accept="image/*" capture="user" hidden>
 <input type="file" id="fPick" accept="image/*" hidden>
-<video id="vid" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
-
-<script>{
-  const B = document.body, $ = (i) => document.getElementById(i);
-  if (/[?&]debug=1/.test(location.search)) B.classList.add('debug');
-  // tray: tabs + one row of chips
-  const setTab = (t) => { for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t); for (const p of document.querySelectorAll('.panel')) p.classList.toggle('on', p.dataset.p === t);
-    const c = document.querySelector('.panel.on input:checked'); if (c) c.parentElement.scrollIntoView({ inline: 'center', block: 'nearest' }); };
-  const tray = (open, mini) => { B.classList.toggle('tray-open', open); B.classList.toggle('tray-mini', !!(open && mini)); $('bTune').setAttribute('aria-expanded', open && !mini); };
-  const sheet = (open) => B.classList.toggle('sheet-open', open);
-  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => (b.dataset.tab === 'more' ? sheet(true) : setTab(b.dataset.tab)));
-  $('bTune').addEventListener('click', () => tray(B.classList.contains('tray-mini') || !B.classList.contains('tray-open')));
-  $('scrim').addEventListener('click', () => sheet(false)); $('bSheetX').addEventListener('click', () => sheet(false));
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') sheet(false); });
-  $('tSkel').addEventListener('change', (e) => B.classList.toggle('debug', e.target.checked || /[?&]debug=1/.test(location.search)));
-  // what you need changes with the moment: live = nothing open, after the shot = filters
-  let last = B.dataset.mode;
-  new MutationObserver(() => { const m = B.dataset.mode; if (m === last) return; last = m; sheet(false);
-    if (m === 'photo') { setTab('look'); tray(true, true); } else { tray(false); if (m === 'live') setTab('mood'); } }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
-  // pose wheel: the item resting under the shutter ring is the pose; tap a neighbour or slide to change it
-  const EMO = { hugpeace: '✌️', hugthumb: '👍', hugwave: '🙌' };
-  const NAME = { hugpeace: 'กอดคอ + ชูสองนิ้ว', hugthumb: 'กอดคอ + ยกนิ้วโป้ง', hugwave: 'กอดคอ + ชูแขนดีใจ' };
-  const wheel = $('wheel'), wname = $('wheelName'), poses = [...document.querySelectorAll('input[name=pose]')];
-  for (const r of poses) { const b = document.createElement('button'); b.className = 'wi'; b.type = 'button'; b.dataset.v = r.value; b.setAttribute('role', 'option'); b.title = NAME[r.value] || r.value; b.setAttribute('aria-label', b.title); b.textContent = EMO[r.value] || '•';
-    b.addEventListener('click', () => { pick(b.dataset.v); goal = b; clearTimeout(gt); gt = setTimeout(() => { if (goal === b) { goal = null; hold = b; holdT = performance.now() + 400; wheel.scrollTo({ left: centre(b) }); mark(b.dataset.v); } }, 1400); wheel.scrollTo({ left: centre(b), behavior: 'smooth' }); }); wheel.appendChild(b); }
-  const mark = (v) => { for (const b of wheel.children) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) wname.textContent = b.title; } };
-  const pick = (v) => { const r = poses.find((x) => x.value === v); mark(v); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} } };
-  const centre = (b) => b.offsetLeft + b.offsetWidth / 2 - wheel.clientWidth / 2;
-  const lock = (b) => { const x = centre(b); if (Math.abs(wheel.scrollLeft - x) > 1) wheel.scrollTo({ left: x, behavior: 'smooth' }); }; // whatever the browser's own snapping did, finish exactly under the ring
-  const nearest = () => { const c = wheel.scrollLeft + wheel.clientWidth / 2; let best = null, bd = 1e9; for (const b of wheel.children) { const d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - c); if (d < bd) { bd = d; best = b; } } return best; };
-  let wt = 0, goal = null, gt = 0, hold = null, holdT = 0; // goal: an item you tapped — the wheel is travelling to it, so the items it passes on the way are not choices
-  wheel.addEventListener('scroll', () => { if (goal) { if (Math.abs(wheel.scrollLeft - centre(goal)) < 2) { clearTimeout(gt); mark(goal.dataset.v); hold = goal; holdT = performance.now() + 400; goal = null; } return; }
-    if (hold && performance.now() < holdT) { const x = centre(hold); if (Math.abs(wheel.scrollLeft - x) > 1) wheel.scrollTo({ left: x }); return; } hold = null; /* just arrived: stay put, whatever the browser's snapping tries next */
-    const b = nearest(); if (b) mark(b.dataset.v); clearTimeout(wt); wt = setTimeout(() => { const n = nearest(); if (!n) return; pick(n.dataset.v); lock(n); }, 90); }, { passive: true });
-  wheel.addEventListener('pointerdown', () => { goal = null; hold = null; clearTimeout(gt); }, { passive: true }); // a finger on the wheel takes over
-  $('bShot').addEventListener('pointerdown', () => { clearTimeout(wt); const n = goal || nearest(); if (n && B.dataset.mode === 'live') pick(n.dataset.v); }, true); // the photo always gets the pose that is under the ring right now
-  const syncWheel = () => { const r = poses.find((x) => x.checked) || poses[0], b = [...wheel.children].find((x) => x.dataset.v === r.value); if (!b) return; mark(r.value); wheel.scrollLeft = centre(b); };
-  addEventListener('resize', () => { if (B.dataset.mode === 'live') syncWheel(); });
-  for (const r of poses) r.addEventListener('change', () => { if (r.checked && B.dataset.mode !== 'live') mark(r.value); });
-  $('bGal').addEventListener('click', () => $('bPick').click());
-  $('sMood').addEventListener('click', () => { const open = B.classList.contains('tray-open'); if (open) tray(false); else { setTab('mood'); tray(true); } });
-  $('sMore').addEventListener('click', () => sheet(true));
-  // double-tap the picture flips the camera: handled with the other touch gestures in app.js
-  new MutationObserver(() => { if (B.dataset.mode === 'live') requestAnimationFrame(syncWheel); }).observe(B, { attributes: true, attributeFilter: ['data-mode'] });
-  // status pill: appears when it has something new to say, then gets out of the way
-  const hud = $('hud'); let ht = 0;
-  const show = () => { hud.classList.add('show'); clearTimeout(ht); if (!/กำลัง|…|โหลด/.test(hud.textContent) || /เสร็จ/.test(hud.textContent)) ht = setTimeout(() => hud.classList.remove('show'), 3200); };
-  new MutationObserver(show).observe(hud, { childList: true, characterData: true, subtree: true }); show();
-}</script>
-
-<script>window.PODM_MP_BASE="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/";window.PODM_MODEL="podm_b3.glb";window.PODM_GID="565540081462-m0ts1qip2sqr5elsl1iqpv31qe6q4444.apps.googleusercontent.com";</script>
-<script>if(window.PODM_GID){document.getElementById("lgTitle").textContent="เข้าใช้งานด้วยบัญชี Google";document.getElementById("lgMsg").innerHTML="ใช้แยกสิทธิ์แต่งรูปด้วย AI ของแต่ละบัญชี (คนละ 5 รูปต่อวัน) · Google ยืนยันบัญชีให้ · เซิร์ฟเวอร์ของแอปเก็บแค่อีเมลกับจำนวนรูปที่แต่งในวันนั้น · <a href=\"privacy.html\" style=\"color:inherit\">นโยบายความเป็นส่วนตัว</a>";var s=document.createElement("script");s.src="https://accounts.google.com/gsi/client";s.async=true;document.head.appendChild(s)}</script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+<noscript>กรุณาเปิด JavaScript เพื่อใช้กล้อง PODM</noscript>
+<script>window.PODM_MODEL="podm_b3.glb";window.PODM_GID="565540081462-m0ts1qip2sqr5elsl1iqpv31qe6q4444.apps.googleusercontent.com";window.PODM_AI="https://podm-ai.supalerkmic01.workers.dev";</script>
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" crossorigin="anonymous"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=48"></script>
+<script type="module" src="snap.js?v=50"></script>
 </body>
 </html>
