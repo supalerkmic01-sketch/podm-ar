@@ -3,13 +3,23 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createFace } from './face.js?v=47';
-import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=47';
+import { createFace } from './face.js?v=48';
+import { analyze as readLight, classify as nameLight, targetRig, createRig, sunElevation, device } from './light.js?v=48';
 
 const $ = (id) => document.getElementById(id);
 const out = $('out'), octx = out.getContext('2d');
 const stageEl = $('stage'), hud = $('hud'), hud2 = $('hud2'), video = $('vid');
 const CHAR_H = 1.34; // model height in metres
+// Locked layout (like PODM Snap): you stand on the left, she always stands on the right at one fixed place and size — nothing follows the body. ?layout=auto = the old following placement.
+const FIXED = !/[?&]layout=auto/.test(location.search);
+function fixedLock() { if (!FIXED || !S.W) return; const W = S.W, H = S.H, f = .6 * Math.hypot(W, H), D = CHAR_H * f / (.46 * H), px = .72 * W, py = .945 * H;
+  S.lock = { X: (px - W / 2) * D / f, Y: -(py - H / 2) * D / f, D, side: 'right', selfie: false, fixed: true }; }
+function drawGuide() { // live view only: where your face goes
+  const W = S.W, H = S.H, u = Math.min(W, H) / 100, w = .46 * W, h = .34 * H, x = .04 * W, y = .2 * H, r = 6 * u;
+  octx.save(); octx.globalAlpha = S.lm ? .45 : .92; octx.strokeStyle = '#fff'; octx.lineWidth = Math.max(2, .55 * u); octx.shadowColor = 'rgba(0,0,0,.35)'; octx.shadowBlur = 1.2 * u;
+  octx.beginPath(); octx.moveTo(x + r, y); octx.arcTo(x + w, y, x + w, y + h, r); octx.arcTo(x + w, y + h, x, y + h, r); octx.arcTo(x, y + h, x, y, r); octx.arcTo(x, y, x + w, y, r); octx.closePath(); octx.stroke();
+  if (!S.lm) { octx.fillStyle = '#fff'; octx.font = `600 ${3.6 * u}px system-ui, sans-serif`; octx.textAlign = 'center'; octx.fillText('วางหน้าในกรอบขาว', x + w / 2, y + h + 5.2 * u); }
+  octx.restore(); }
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const IS_TOP = (() => { try { return window.top === window.self; } catch { return false; } })();
 const CAN_LIVE = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext &&
@@ -886,7 +896,7 @@ function askMotion() { // must run inside the tap that opens the camera (iOS ask
     else { FLR.perm = 'granted'; listenOrient(); } } catch { FLR.perm = 'none'; }
 }
 const flrQ = () => (S.mode === 'photo' && FLR.frozen ? FLR.frozen.q : FLR.q), flrMir = () => (S.mode === 'photo' && FLR.frozen ? FLR.frozen.mir : S.mirror);
-const floorOn = () => S.floor !== false && FLR.ok && (S.mode === 'live' ? FLR.sim || performance.now() - FLR.lastEv < 1500 : S.mode === 'photo' && !!FLR.frozen);
+const floorOn = () => !FIXED && S.floor !== false && FLR.ok && (S.mode === 'live' ? FLR.sim || performance.now() - FLR.lastEv < 1500 : S.mode === 'photo' && !!FLR.frozen);
 const focal = () => .6 * Math.hypot(S.W, S.H);
 function pxToFloor(px, py, maxD = 9) { // picture pixel → point on the ground (world, camera at the origin, ground at y = −h)
   const f = focal(), x = flrMir() ? S.W - px : px;
@@ -951,7 +961,7 @@ function drawFloor() { // live preview only — never part of the photo
     const p = camToPx(a), q = camToPx(b); if (!p || !q) return; x.moveTo(p.x, p.y); x.lineTo(q.x, q.y);
   };
   const ringAt = (cx, cz, r) => { x.beginPath(); for (let i = 0; i <= 28; i++) { const t = i / 28 * 6.2832, c = worldToCam(P.set(cx + Math.cos(t) * r, -h, cz + Math.sin(t) * r), a); if (c.z > -.15) continue; const p = camToPx(c); i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); } };
-  if (!SCAN.done && !selfieCam && !FLR.pin) scanStep(now);
+  if (!FIXED && !SCAN.done && !selfieCam && !FLR.pin) scanStep(now);
   x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
   if (fade > 0 && SCAN.cells.size) { // only ground that has been scanned is drawn: squares appear as the camera passes over them
     if (!FLR.hCal) x.setLineDash([1.6 * u, 1.6 * u]);                       // dashed = camera height still an estimate; solid = measured
@@ -1212,7 +1222,7 @@ const lightText = () => (LRIG.cur.label ? `แสง: ${LRIG.cur.label} · ~${LR
 function setSize(w, h) {
   w = Math.round(w); h = Math.round(h); S.W = w; S.H = h;
   for (const c of [out, frame, cutC, srcC]) { c.width = w; c.height = h; } personSrc = frame; liveC = null; frameStale = false;
-  renderer.setSize(w, h, false); TRK.reset(); dirty = true;
+  renderer.setSize(w, h, false); TRK.reset(); dirty = true; if (S.lock && S.lock.fixed) fixedLock();
 }
 function drawIdleBackdrop() {
   setSize(900, 1200); const x = fctx, W = 900, H = 1200;
@@ -1280,14 +1290,15 @@ async function usePhoto(file) {
   try { await img.decode(); } catch { setHud('เปิดไฟล์รูปนี้ไม่ได้ ลองรูป JPG หรือ PNG'); return; }
   const sc = Math.min(1, STILL_MAX / Math.max(img.naturalWidth, img.naturalHeight)); stillKind = 'native'; AI.shot = (AI.shot || 0) + 1;
   setSize(img.naturalWidth * sc, img.naturalHeight * sc); sctx.drawImage(img, 0, 0, S.W, S.H); URL.revokeObjectURL(url); enhanceStill();
-  S.mode = 'photo'; S.mirror = false; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; S.lock = null; PL.init = false; resetLocks(); FLR.pin = null; FLR.frozen = null;
+  S.mode = 'photo'; S.mirror = false; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; S.lock = null; fixedLock(); PL.init = false; resetLocks(); FLR.pin = null; FLR.frozen = null;
   S.shotFront = false; measureNoise(); harmDirty = true; estimateLight(true); updateUI(); await modelReady;
   if (!loading) setHud('กำลังหาตัวคนในรูป…');
   const r = await detectStill(frame); loading = false;
   takeResults(r, false); afterDetect(); estimateLight(true); startEnter(); harmDirty = true; dirty = true;
 }
 function afterDetect() {
-  if (S.lm) { const n = S.lm.filter((p) => (p.visibility ?? 1) > .55).length; setHud(`เจอคนในรูป · เห็นชัด ${n}/33 จุด`); }
+  if (FIXED) setHud('น้องยืนทางขวาของรูป · ลากเพื่อขยับ ถ่าง/หุบสองนิ้วเพื่อย่อขยาย');
+  else if (S.lm) { const n = S.lm.filter((p) => (p.visibility ?? 1) > .55).length; setHud(`เจอคนในรูป · เห็นชัด ${n}/33 จุด`); }
   else setHud('ไม่เจอคนในรูป — ลากน้องไปวางเองได้');
   estimateLight(true); setHud2([S.m ? `1 ม. ≈ ${Math.round(S.m.ppm)} px` : '', lightText()].filter(Boolean).join(' · '));
 }
@@ -1301,9 +1312,9 @@ async function startLive() {
   try { await video.play(); } catch { setHud('แตะหน้าจออีกครั้งเพื่อเริ่มกล้อง'); }
   await tuneCamera();
   const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.min(1, PERF.max[PERF.tier] / Math.max(vw, vh));
-  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; S.lock = null; PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; hReset(); scanReset(); HCAL.said = 0; if (!FLR.sim) FLR.ok = false;
+  HARM.noise = 0; setSize(vw * sc, vh * sc); S.mode = 'live'; S.mirror = S.facing === 'user'; S.lm = null; S.hasMask = false; S.drag = { x: 0, y: 0 }; S.lock = null; fixedLock(); PL.init = false; resetLocks(); PL.alpha = 0; FLR.pin = null; FLR.frozen = null; hReset(); scanReset(); HCAL.said = 0; if (!FLR.sim) FLR.ok = false;
   present = false; updateUI(); await modelReady; setHud('กำลังเตรียมตัวจับร่างกาย…');
-  await ensurePose(true); loading = false; setHud(S.facing === 'user' ? 'หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา' : 'เล็งไปที่คนที่จะถ่าย แล้วน้องจะเข้ามาหา'); liveT0 = performance.now(); watchVideoFrames();
+  await ensurePose(true); loading = false; setHud(FIXED ? 'ยืนฝั่งซ้าย ให้หน้าอยู่ในกรอบขาว · น้องยืนรอทางขวา' : S.facing === 'user' ? 'หันกล้องมาที่ตัวเอง แล้วน้องจะเข้ามาหา' : 'เล็งไปที่คนที่จะถ่าย แล้วน้องจะเข้ามาหา'); liveT0 = performance.now(); watchVideoFrames();
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (S.mode === 'live') wake = l; else l.release(); }).catch(() => {}); } catch {}
   liveLoop();
 }
@@ -1566,7 +1577,8 @@ function draw(t) {
   }
   if (FLAT.hold) { octx.drawImage(FLAT.hold, 0, 0, S.W, S.H); if (S.mode === 'photo' && S.card) drawCard(); return; } // shutter pressed: the last picture stands still (grid gone) while the photo is finished behind it
   if (ring && S.mode === 'live' && !shooting && performance.now() - ring.t < 700) { const u = Math.min(S.W, S.H) / 100; octx.strokeStyle = 'rgba(255,255,255,.9)'; octx.lineWidth = Math.max(2, .4 * u); octx.beginPath(); octx.arc(ring.x, ring.y, 7 * u, 0, 7); octx.stroke(); }
-  if (S.mode === 'live' && !shooting && !FLAT.hold && floorOn()) drawFloor(); else FLR.hit = false; // from the moment the shutter is pressed nothing of the floor guide is drawn any more, whatever happens to the capture
+  if (S.mode === 'live' && !shooting && !FLAT.hold && floorOn()) drawFloor(); else FLR.hit = false;
+  if (FIXED && S.mode === 'live' && !shooting && !FLAT.hold && !AI.cap && S.lock && S.lock.fixed) drawGuide(); // from the moment the shutter is pressed nothing of the floor guide is drawn any more, whatever happens to the capture
   if (AI.img && AI.on && S.mode === 'photo') { octx.drawImage(aiPic(), 0, 0, S.W, S.H); aiFinish(octx, S.W, S.H); }
   if (S.skel && S.mode !== 'idle') drawSkeleton(f);
   if (S.card && S.mode === 'photo') drawCard();
@@ -1710,7 +1722,7 @@ $('bFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'u
 $('bAI').onclick = aiRun;
 $('bSave').onclick = save; $('bShare').onclick = share;
 $('bNew').onclick = () => { if (S.mode === 'photo' && stillKind === 'stream' && CAN_LIVE) { askMotion(); startLive(); return; } goIdle(); };
-$('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (S.lock) { S.lock = null; PL.switchT0 = performance.now(); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
+$('bReset').onclick = () => { S.drag = { x: 0, y: 0 }; if (S.lock) { S.lock = null; fixedLock(); PL.switchT0 = performance.now(); if (S.mode === 'live') setHud(FIXED ? 'น้องกลับไปยืนที่เดิมทางขวาแล้ว' : 'ให้น้องเลือกที่ยืนเองแล้ว'); } if (FLR.pin) { setPin(null); if (S.mode === 'live') setHud('ให้น้องเลือกที่ยืนเองแล้ว'); } dirty = true; };
 let drag = null;
 let ring = null;
 // Touch on the picture, before the shot and after it:
