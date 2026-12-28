@@ -96,7 +96,7 @@ requestAnimationFrame(loop);
 async function openCam() {
   try { stopCam(); const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: S.facing, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     S.stream = st; cam.srcObject = st; await cam.play(); S.src = 'live'; S.still = null; ui(); hint(S.solo ? 'กดปุ่มขาวเพื่อถ่าย' : 'วางหน้าในกรอบขาว แล้วกดปุ่มขาว');
-  } catch { S.src = S.still ? 'still' : 'sample'; ui(); hint('เปิดกล้องไม่ได้ ลองเปิดใน Chrome หรือ Safari แล้วอนุญาตกล้อง หรือเลือกรูปจากเครื่อง'); }
+  } catch { S.src = S.still ? 'still' : 'sample'; ui(); hint('เปิดกล้องไม่ได้ อนุญาตกล้องแล้วกด เปิดกล้อง อีกครั้ง หรือกดปุ่มขาวลองถ่ายกับภาพตัวอย่าง'); }
   dirty = true; }
 function stopCam() { if (S.stream) { for (const t of S.stream.getTracks()) t.stop(); S.stream = null; cam.srcObject = null; } }
 $('bCam').onclick = () => { if (S.src === 'live') { stopCam(); S.src = 'sample'; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; } else openCam(); };
@@ -117,7 +117,7 @@ $('bShot').onclick = async () => { if (S.busy || !ready()) return; S.busy = true
   const sx = shotC.getContext('2d'); sx.drawImage(bgC, 0, 0); drawShadow(sx); sx.drawImage(chC, 0, 0);
   const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = .9; requestAnimationFrame(() => { fl.style.transition = ''; fl.style.opacity = 0; });
   S.wasLive = S.src === 'live'; S.review = true; S.ai = null; S.aiOn = false; S.busy = false; stopCam(); if (S.src === 'live') S.src = 'sample'; ui(); msg('บันทึกเป็นภาพแนวตั้ง 1080 × 1920 พิกเซล'); dirty = true; };
-$('bNew').onclick = () => { S.review = false; S.ai = null; S.aiOn = false; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; if (S.wasLive) openCam(); };
+$('bNew').onclick = () => { S.review = false; S.ai = null; S.aiOn = false; ui(); hint('กดปุ่มขาวเพื่อลองถ่าย หรือ เปิดกล้อง ถ่ายเอง'); dirty = true; if (S.wasLive || AUTO_CAM) openCam(); };
 
 // ---- review: tabs, save, share ----
 if (ST.t) ST.sec = parseTime(ST.t);
@@ -148,5 +148,8 @@ function demoOpen() { const d = $('demo'); if (d.open) return; d.showModal ? d.s
 function demoClose() { clearTimeout(demoT); $('demo').close(); try { localStorage.setItem('podm-snap-demo', '1'); } catch {} }
 $('dRe').onclick = demoPlay; $('dX').onclick = demoClose; $('dGo').onclick = demoClose;
 $('demo').addEventListener('cancel', () => { clearTimeout(demoT); try { localStorage.setItem('podm-snap-demo', '1'); } catch {} });
-try { if (!localStorage.getItem('podm-snap-demo') && !/[?&]demo=0/.test(location.search)) demoOpen(); } catch { demoOpen(); }
+if (/[?&]demo=1/.test(location.search)) demoOpen();
+// Ready to shoot on arrival: the camera opens by itself (the browser asks for permission the first time). ?cam=0 keeps the sample photo.
+const AUTO_CAM = !/[?&]cam=0/.test(location.search) && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+if (AUTO_CAM && !$('demo').open) openCam();
 window.__snap = { S, lay, get model() { return ready(); }, shotC, chC };
